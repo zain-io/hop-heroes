@@ -211,7 +211,8 @@ const CHARS=[
  ['alien','Zib','An out-of-this-world double jump.',3.9,11,'double',3],
  ['penguin','Waddles','Slides along at speed.',4.2,11,'',3,.93],
  ['bee','Buzz','Wings let her hover down.',4,10.9,'float',3],
- ['sprout','Sprout','Springy leaves give a double jump.',3.6,11,'double',3]
+ ['sprout','Sprout','Springy leaves give a double jump.',3.6,11,'double',3],
+ ['bob','Bob','The secret hero. The best at everything.',5,12.8,'all',4]
 ].map(([id,name,desc,sp,jp,ab,hp,fric])=>({id,name,desc,sp,jp,ab,hp,fric}));
 const COLORS=['#ff5d8f','#ff8a3d','#ffd23f','#5fd068','#2ec4b6','#3a86ff','#8b5cf6','#f4f1ea','#8a5a3c','#3d3f5c','#e8b923','#c0c6d4','#c2185b','#2a1e5c'];
 const HATS=['None','Cap','Crown','Top hat','Party hat','Bow','Headphones','Wizard hat','Viking helmet','Halo','Pirate hat','Flower crown','Sunglasses'];
@@ -295,6 +296,7 @@ function hero(c,x,y,s,ch,col,hat,face,t,moving,alpha=1,wp=0,sw=0){
  if(k==='alien'){L(2,dk,()=>{c.moveTo(-4,-27);c.quadraticCurveTo(-8,-34,-9,-38);c.moveTo(4,-27);c.quadraticCurveTo(8,-34,9,-38)});E(-9,-38,2.6,2.6,'#ffd23f');E(9,-38,2.6,2.6,'#ffd23f')}
  if(k==='sprout'){L(2,'#2f9e44',()=>{c.moveTo(0,-27);c.lineTo(0,-33)});E(-5,-35,6,3,'#5fd068',.4);E(5,-35,6,3,'#5fd068',-.4)}
  if(k==='knight')E(-4,-31,4,7,'#ff5d8f',-.5);
+ if(k==='bob'){P([[-10,-24],[-21,-4+st*.6],[-8,-6]],'#e8483c');star(c,0,-34,5,'#ffd23f')}
  const body=()=>{
   if(k==='ghost'){const w=Math.sin(t*.15)*1.5;c.beginPath();c.moveTo(-12,-3);c.lineTo(-12,-16);c.arc(0,-16,12,Math.PI,0);c.lineTo(12,-3);
    c.quadraticCurveTo(9,2+w,6,-3);c.quadraticCurveTo(3,2-w,0,-3);c.quadraticCurveTo(-3,2+w,-6,-3);c.quadraticCurveTo(-9,2-w,-12,-3);c.closePath()}
@@ -357,8 +359,8 @@ function hero(c,x,y,s,ch,col,hat,face,t,moving,alpha=1,wp=0,sw=0){
 const scr={v:'build'};
 function show(v){if(scr.v==='play'&&v!=='play'){save();if(G)G.state='left';if(NET.role==='host')txAll({t:'wait'})}scr.v=v;wallet();for(const id of['build','levels','play','shop'])$('#'+id).hidden=id!==v;window.scrollTo(0,0)}
 function renderChars(){
- $('#chars').innerHTML=CHARS.map((ch,i)=>`<button aria-pressed="${i===S.char}" data-i="${i}"><canvas width="128" height="128"></canvas>${ch.name}</button>`).join('');
- $('#chars').querySelectorAll('canvas').forEach((cv,i)=>{const c=cv.getContext('2d');hero(c,64,118,3.1,CHARS[i],COLORS[S.color],S.hat,1,30,false)});
+ $('#chars').innerHTML=CHARS.map((ch,i)=>ch.id==='bob'&&!S.bob?'':`<button aria-pressed="${i===S.char}" data-i="${i}"><canvas width="128" height="128"></canvas>${ch.name}</button>`).join('');
+ $('#chars').querySelectorAll('canvas').forEach(cv=>{const i=+cv.parentNode.dataset.i,c=cv.getContext('2d');hero(c,64,118,3.1,CHARS[i],COLORS[S.color],S.hat,1,30,false)});
 }
 function renderPick(){
  renderChars();
@@ -376,11 +378,15 @@ function renderPick(){
  const pct=(v,a,b)=>Math.max(8,Math.round((v-a)/(b-a)*100));
  const bar=(l,v)=>`<div class="st"><span>${l}</span><i><b style="width:${v}%"></b></i></div>`;
  $('#stats').innerHTML=bar('Speed',pct(ch.sp,3,5))+bar('Jump',pct(ch.jp,10.4,12.8))+bar('Hearts',ch.hp===4?100:70)+
-  `<span class="tag">${ch.ab==='double'?'Special: double jump':ch.ab==='float'?'Special: hold jump to float':ch.hp===4?'Special: extra heart':ch.fric?'Special: slippery slide':ch.sp>4.5?'Special: super speed':ch.jp>12?'Special: mega jump':'Special: all-rounder'}</span>`;
+  `<span class="tag">${ch.ab==='all'?'Special: everything':ch.ab==='double'?'Special: double jump':ch.ab==='float'?'Special: hold jump to float':ch.hp===4?'Special: extra heart':ch.fric?'Special: slippery slide':ch.sp>4.5?'Special: super speed':ch.jp>12?'Special: mega jump':'Special: all-rounder'}</span>`;
  save();
  if(NET.role){const h=myHero(),j=JSON.stringify(h);if(j!==NET.last){NET.last=j;if(NET.role==='host')regroup();else{tx(NET.host,{t:'hero',hero:h});NET.heroes[NET.me]=h;netUI()}}}
 }
-$('#chars').onclick=e=>{const b=e.target.closest('button');if(b){S.char=+b.dataset.i;renderPick();beep(660,.08)}};
+/* secret: seven quick presses on Boo bring out Bob */
+let boos=0,booAt=0;
+$('#chars').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i,now=Date.now();
+ boos=CHARS[i].id!=='ghost'?0:now-booAt<1500?boos+1:1;booAt=now;S.char=i;
+ if(boos>=7&&!S.bob){S.bob=1;S.char=CHARS.length-1;[523,659,784,1047,1319].forEach((f,j)=>beep(f,.15,'square',.05,0,j*.09))}else beep(660,.08);renderPick()};
 $('#colors').onclick=e=>{const b=e.target.closest('button');if(b){S.color=+b.dataset.i;renderPick();beep(520,.06)}};
 $('#hats').onclick=e=>{const b=e.target.closest('button');if(b){S.hat=+b.dataset.i;renderPick();beep(780,.06)}};
 $('#mode').onclick=e=>{const b=e.target.closest('button');if(b){const m=+b.dataset.m;if(m!==3&&NET.role)netStop();NET.open=m===3;S.players=m===2?2:1;if(S.players===1)S.edit=0;if(!NET.role)NET.msg='';renderPick();beep(600,.08)}};
@@ -388,7 +394,7 @@ $('#who').onclick=e=>{const b=e.target.closest('button');if(b){S.edit=+b.dataset
 $('#weaps').onclick=e=>{const b=e.target.closest('button');if(b){S.weap=+b.dataset.i;renderPick();beep(300,.12,'sawtooth',.04,900)}};
 $('#pets').onclick=e=>{const b=e.target.closest('button');if(b){S.pet=+b.dataset.i;renderPick();beep(880,.08)}};
 const pick=(n,pre)=>{const ok=[...Array(n).keys()].filter(i=>has(pre+i));return ok[Math.floor(Math.random()*ok.length)]};
-$('#rand').onclick=()=>{S.weap=pick(WEAPONS.length,'wp');S.char=Math.floor(Math.random()*CHARS.length);S.color=pick(COLORS.length,'col');S.hat=pick(HATS.length,'hat');renderPick();beep(500,.1,'square',.05,900)};
+$('#rand').onclick=()=>{S.weap=pick(WEAPONS.length,'wp');S.char=Math.floor(Math.random()*(CHARS.length-(S.bob?0:1)));S.color=pick(COLORS.length,'col');S.hat=pick(HATS.length,'hat');renderPick();beep(500,.1,'square',.05,900)};
 $('#toLevels').onclick=goLevels;$('#backBuild').onclick=()=>show('build');
 const pv=$('#pv'),pc=pv.getContext('2d');
 function drawPreview(f){
@@ -743,10 +749,10 @@ function movePlayer(P,K){
  if(P.buf>0){P.buf--;
   const jp=ch.jp*(has('up-boots')?1.07:1);
   if(P.coy>0){P.vy=-jp;P.coy=0;P.buf=0;P.jumps=1;beep(320,.15,'square',.04,640)}
-  else if(ch.ab==='double'&&P.jumps<2){P.vy=-jp*.9;P.jumps=2;P.buf=0;beep(480,.15,'square',.04,900);puff(P.x+11,P.y+28,'#fff',6,2)}}
+  else if((ch.ab==='double'||ch.ab==='all')&&P.jumps<2){P.vy=-jp*.9;P.jumps=2;P.buf=0;beep(480,.15,'square',.04,900);puff(P.x+11,P.y+28,'#fff',6,2)}}
  if(!K.J&&P.vy<-4)P.vy=-4;
 P.vy+=TH[G.n].grav||.55;
- if(ch.ab==='float'&&K.J&&P.vy>1.5)P.vy=1.5;
+ if((ch.ab==='float'||ch.ab==='all')&&K.J&&P.vy>1.5)P.vy=1.5;
  if(P.fx.wings>0&&K.J&&!P.on&&P.coy<=0)P.vy=Math.max(-5.5,P.vy-1.25);
  if(P.vy>(th.fall||13))P.vy=th.fall||13;
  P.x+=P.vx;
@@ -1180,7 +1186,7 @@ $('#touch').querySelectorAll('button').forEach(b=>{const k=b.dataset.k,K=KS[0];
  One player hosts and is the referee: enemies, bosses, coins, hits and hearts run on the host.
  Every player moves their own hero on their own computer, so jumping never feels laggy.
  NET.role: '' offline, 'host' or 'guest'. Heroes are kept in seat order, the host first. */
-const NV=6,MAXP=4,PCOL=['#ffd23f','#4cf2ff','#ff8fc2','#8dff8a'];
+const NV=7,MAXP=4,PCOL=['#ffd23f','#4cf2ff','#ff8fc2','#8dff8a'];
 const PAGES='https://zain-io.github.io/hop-heroes/';
 const NET={role:'',open:false,code:'',peer:null,conns:[],host:null,me:0,heroes:[],seats:[],msg:'',busy:false,tick:0,mv:0};
 const num=(v,a,b,d=0)=>typeof v==='number'&&isFinite(v)?Math.max(a,Math.min(b,v)):d;
