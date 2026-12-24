@@ -212,7 +212,7 @@ const CHARS=[
  ['penguin','Waddles','Slides along at speed.',4.2,11,'',3,.93],
  ['bee','Buzz','Wings let her hover down.',4,10.9,'float',3],
  ['sprout','Sprout','Springy leaves give a double jump.',3.6,11,'double',3],
- ['bob','Bob','The secret hero. The best at everything.',5,12.8,'all',4]
+ ['bob','Bob','The secret hero. The best at everything, and nothing can hurt him (except in duels).',5,12.8,'all',4]
 ].map(([id,name,desc,sp,jp,ab,hp,fric])=>({id,name,desc,sp,jp,ab,hp,fric}));
 const COLORS=['#ff5d8f','#ff8a3d','#ffd23f','#5fd068','#2ec4b6','#3a86ff','#8b5cf6','#f4f1ea','#8a5a3c','#3d3f5c','#e8b923','#c0c6d4','#c2185b','#2a1e5c'];
 const HATS=['None','Cap','Crown','Top hat','Party hat','Bow','Headphones','Wizard hat','Viking helmet','Halo','Pirate hat','Flower crown','Sunglasses'];
@@ -378,7 +378,7 @@ function renderPick(){
  const pct=(v,a,b)=>Math.max(8,Math.round((v-a)/(b-a)*100));
  const bar=(l,v)=>`<div class="st"><span>${l}</span><i><b style="width:${v}%"></b></i></div>`;
  $('#stats').innerHTML=bar('Speed',pct(ch.sp,3,5))+bar('Jump',pct(ch.jp,10.4,12.8))+bar('Hearts',ch.hp===4?100:70)+
-  `<span class="tag">${ch.ab==='all'?'Special: everything':ch.ab==='double'?'Special: double jump':ch.ab==='float'?'Special: hold jump to float':ch.hp===4?'Special: extra heart':ch.fric?'Special: slippery slide':ch.sp>4.5?'Special: super speed':ch.jp>12?'Special: mega jump':'Special: all-rounder'}</span>`;
+  `<span class="tag">${ch.ab==='all'?'Special: invincible':ch.ab==='double'?'Special: double jump':ch.ab==='float'?'Special: hold jump to float':ch.hp===4?'Special: extra heart':ch.fric?'Special: slippery slide':ch.sp>4.5?'Special: super speed':ch.jp>12?'Special: mega jump':'Special: all-rounder'}</span>`;
  save();
  if(NET.role){const h=myHero(),j=JSON.stringify(h);if(j!==NET.last){NET.last=j;if(NET.role==='host')regroup();else{tx(NET.host,{t:'hero',hero:h});NET.heroes[NET.me]=h;netUI()}}}
 }
@@ -719,10 +719,11 @@ function attack(P){
  if(w.id==='star'){for(const a of[-.22,0,.22])add({k:'star',vx:f*7.5*Math.cos(a),vy:7.5*Math.sin(a),life:45,rot:0});beep(1200,.15,'triangle',.04,1800)}
 }
 function hurt(P,fell){
- if(!fell&&(P.inv>0||P.safe>0))return;
+ const tough=CHARS[P.cfg.char].id==='bob';
+ if(!fell&&(tough||P.inv>0||P.safe>0))return;
  if(!fell&&P.fx){if(P.fx.star>0)return;if(P.fx.shield){P.fx.shield=0;P.inv=70;beep(600,.25,'triangle',.06,1200);puff(P.x+11,P.y+14,'#4cf2ff',14,3);return}}
  if(G.race){beep(300,.35,'sawtooth',.05,80);P.inv=90;if(fell){const sp=P.cp||G.start;P.x=sp.x;P.y=sp.y-P.h;P.vx=P.vy=0}else{P.vy=-7;P.vx=-P.face*3}return}
- G.hearts--;hud();beep(300,.35,'sawtooth',.05,80);
+ if(!tough)G.hearts--;hud();beep(300,.35,'sawtooth',.05,80);
  if(G.hearts<=0){G.state='over';overlay('Out of hearts','So close! Give it another go.',[['Try again',()=>start(G.n)],['Levels',goLevels],['Change hero',()=>show('build')]]);return}
  P.inv=100;
  if(fell){const o=G.ps.find(q=>q!==P&&q.on);if(o){P.x=o.x;P.y=o.y}else{const sp=G.cps.filter(q=>q.on).pop()||G.start;P.x=sp.x;P.y=sp.y-P.h}P.vx=P.vy=0}
