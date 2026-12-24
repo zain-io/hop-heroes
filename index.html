@@ -1469,8 +1469,10 @@ renderPick();wallet();
 /* typing 67 also unlocks everything in this browser, except while typing in a box such as the room code */
 {const unlock=()=>{OWNER=true;wallet();if(scr.v==='build')renderPick();if(scr.v==='shop')renderShop();if(scr.v==='levels')goLevels()};
 let last='';addEventListener('keydown',e=>{if(e.repeat||e.target.closest&&e.target.closest('input'))return;last=(last+e.key).slice(-2);if(last!=='67'||OWNER)return;try{localStorage.setItem('hopheroes67','1')}catch(_){}[523,784,1047].forEach((f,i)=>beep(f,.15,'square',.05,0,i*.09));unlock()});
-/* for phones: refreshing while your hero wears the wizard hat unlocks too */
-try{const wiz=S.heroes[0].hat===7;if(wiz)localStorage.setItem('hopheroes67','1');if(wiz||localStorage.getItem('hopheroes67'))unlock()}catch(e){}}
+/* for phones: seven quick taps on the game's title */
+{const h=$('header h1');h.style.cssText='touch-action:manipulation;user-select:none;-webkit-user-select:none';let n=0,at=0;
+h.addEventListener('click',()=>{const now=Date.now();n=now-at<1500?n+1:1;at=now;if(n<7||OWNER)return;try{localStorage.setItem('hopheroes67','1')}catch(_){}[523,784,1047].forEach((f,i)=>beep(f,.15,'square',.05,0,i*.09));unlock()})}
+try{if(localStorage.getItem('hopheroes67'))unlock()}catch(e){}}
 document.fonts&&document.fonts.ready.then(renderPick);
 (async()=>{try{const use=window.claude&&window.claude.use;if(!use)return;const d=await use('desktop');if(!d)return;
  if(d.app){const cv=document.createElement('canvas');cv.width=cv.height=256;const c=cv.getContext('2d');rr(c,0,0,256,256,56);c.fillStyle='#2f4bff';c.fill();
