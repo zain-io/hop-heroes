@@ -62,7 +62,14 @@ header p{margin:4px 0 0;font-size:17px;max-width:46ch}
 .hats{display:flex;flex-wrap:wrap;gap:8px}
 .hats button{background:var(--card);border:3px solid transparent;border-radius:12px;padding:8px 14px;min-height:44px}
 .hats button[aria-pressed=true]{border-color:var(--sun)}
-.pick .row{margin-top:24px}
+.pick>.row{margin-top:24px}
+.net{background:var(--card);border-radius:18px;padding:14px 16px;margin-top:10px}
+.net p{margin:0 0 10px}.net p:last-child{margin-bottom:0}.net a{color:var(--sun)}
+.net #netRoom p{margin:10px 0 0}
+.net input{width:7em;min-height:48px;border:0;border-radius:12px;padding:8px 12px;font:400 22px 'Lilita One',sans-serif;letter-spacing:.1em;text-transform:uppercase;background:#fff;color:var(--deep)}
+.net #netCode{font:400 34px/1 'Lilita One',sans-serif;letter-spacing:.12em;color:var(--sun)}
+.net .btn:disabled{opacity:.55}
+#netMsg{margin-top:10px!important;overflow-wrap:anywhere}
 </style>
 <section id="build" class="wrap">
   <div class="grid2">
@@ -74,7 +81,19 @@ header p{margin:4px 0 0;font-size:17px;max-width:46ch}
     </div>
     <div class="pick">
       <h3>Players</h3>
-      <div id="mode" class="hats"><button data-m="1">1 player</button><button data-m="2">2 players</button></div>
+      <div id="mode" class="hats"><button data-m="1">1 player</button><button data-m="2">2 players, same computer</button><button data-m="3">Online</button></div>
+      <div id="net" class="net" hidden>
+        <p id="netOff" hidden>Online play works on the web version of the game: <a href="https://zain-io.github.io/hop-heroes/" target="_blank" rel="noopener">zain-io.github.io/hop-heroes</a></p>
+        <div id="netSetup">
+          <p>Play with up to 3 friends, each on their own computer. One of you hosts, and the others join with the code.</p>
+          <div class="row"><button class="btn" id="netHost">Host a game</button><label class="row">or join <input id="netIn" maxlength="8" placeholder="CODE" aria-label="Room code" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><button class="btn alt" id="netJoin">Join</button></div>
+        </div>
+        <div id="netRoom" hidden>
+          <div class="row"><span>Room code</span><strong id="netCode"></strong><button class="btn" id="netCopy">Copy link</button><button class="btn alt" id="netLeave">Leave room</button></div>
+          <p id="netWho"></p><p id="netHint"></p>
+        </div>
+        <p id="netMsg" role="status" hidden></p>
+      </div>
       <div id="who" class="hats" style="margin-top:10px"><button data-e="0">Edit player 1</button><button data-e="1">Edit player 2</button></div>
       <h3>Pick a hero</h3>
       <div id="chars" class="chars"></div>
@@ -217,6 +236,7 @@ const TH=[
  {name:'Space Station',style:'metal',sky:['#07051a','#2a1a5e'],top:'#ffd23f',dirt:'#4f5b70',dark:'#2b2f45',deco:'space',hill:'#2b2f45',enemy:'#5fd068',grav:.33,fall:9,dk:1}
 ];
 
+let G=null;
 let S={char:0,color:0,hat:0,weap:1,unlocked:1,best:{}};
 try{Object.assign(S,JSON.parse(localStorage.getItem('hopheroes1')||'{}'))}catch(e){}
 S.heroes=S.heroes||[{char:S.char??0,color:S.color??0,hat:S.hat??0,weap:S.weap??1},{char:11,color:5,hat:1,weap:3}];
@@ -226,8 +246,9 @@ for(const k of['char','color','hat','weap']){delete S[k];Object.defineProperty(S
 const save=()=>{try{localStorage.setItem('hopheroes1',JSON.stringify(S))}catch(e){}};
 
 /* ---------- sound ---------- */
-let AC=null,sound=true;
+let AC=null,sound=true,quiet=false,rec=false;
 function beep(f,d,type='square',v=.05,to=0,delay=0){
+ if(quiet)return;if(rec&&G.ev.length<60)G.ev.push(['b',f,d,type,v,to,delay]);
  if(!sound)return;
  try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();
   const t0=AC.currentTime+delay,o=AC.createOscillator(),g=AC.createGain();
@@ -321,7 +342,7 @@ function hero(c,x,y,s,ch,col,hat,face,t,moving,alpha=1,wp=0,sw=0){
 
 /* ---------- builder ---------- */
 const scr={v:'build'};
-function show(v){if(scr.v==='play'&&v!=='play')save();scr.v=v;wallet();for(const id of['build','levels','play','shop'])$('#'+id).hidden=id!==v;window.scrollTo(0,0)}
+function show(v){if(scr.v==='play'&&v!=='play'){save();if(G)G.state='left';if(NET.role==='host')txAll({t:'wait'})}scr.v=v;wallet();for(const id of['build','levels','play','shop'])$('#'+id).hidden=id!==v;window.scrollTo(0,0)}
 function renderChars(){
  $('#chars').innerHTML=CHARS.map((ch,i)=>`<button aria-pressed="${i===S.char}" data-i="${i}"><canvas width="128" height="128"></canvas>${ch.name}</button>`).join('');
  $('#chars').querySelectorAll('canvas').forEach((cv,i)=>{const c=cv.getContext('2d');hero(c,64,118,3.1,CHARS[i],COLORS[S.color],S.hat,1,30,false)});
@@ -334,7 +355,7 @@ function renderPick(){
  $('#wDesc').textContent=WEAPONS[S.weap].desc;
  const myPets=PETS.map((p,i)=>i&&!has('pet'+i)?'':`<button aria-pressed="${i===S.pet}" data-i="${i}">${p.name}</button>`).join('');
  $('#pets').innerHTML=PETS.some((p,i)=>i&&has('pet'+i))?myPets:'<span>Buy a pet in the shop and it will fly along with you.</span>';
- $('#mode').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.m===S.players));
+ $('#mode').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.m===(NET.open||NET.role?3:S.players)));netUI();
  $('#who').hidden=S.players!==2;$('#who').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.e===S.edit));
  const ch=CHARS[S.char];
  $('#pvName').textContent=(S.players===2?`Player ${S.edit+1}: `:'')+ch.name;$('#pvDesc').textContent=ch.desc;
@@ -343,11 +364,12 @@ function renderPick(){
  $('#stats').innerHTML=bar('Speed',pct(ch.sp,3,5))+bar('Jump',pct(ch.jp,10.4,12.8))+bar('Hearts',ch.hp===4?100:70)+
   `<span class="tag">${ch.ab==='double'?'Special: double jump':ch.ab==='float'?'Special: hold jump to float':ch.hp===4?'Special: extra heart':ch.fric?'Special: slippery slide':ch.sp>4.5?'Special: super speed':ch.jp>12?'Special: mega jump':'Special: all-rounder'}</span>`;
  save();
+ if(NET.role){const h=myHero(),j=JSON.stringify(h);if(j!==NET.last){NET.last=j;if(NET.role==='host')regroup();else{tx(NET.host,{t:'hero',hero:h});NET.heroes[NET.me]=h;netUI()}}}
 }
 $('#chars').onclick=e=>{const b=e.target.closest('button');if(b){S.char=+b.dataset.i;renderPick();beep(660,.08)}};
 $('#colors').onclick=e=>{const b=e.target.closest('button');if(b){S.color=+b.dataset.i;renderPick();beep(520,.06)}};
 $('#hats').onclick=e=>{const b=e.target.closest('button');if(b){S.hat=+b.dataset.i;renderPick();beep(780,.06)}};
-$('#mode').onclick=e=>{const b=e.target.closest('button');if(b){S.players=+b.dataset.m;if(S.players===1)S.edit=0;renderPick();beep(600,.08)}};
+$('#mode').onclick=e=>{const b=e.target.closest('button');if(b){const m=+b.dataset.m;if(m!==3&&NET.role)netStop();NET.open=m===3;S.players=m===2?2:1;if(S.players===1)S.edit=0;if(!NET.role)NET.msg='';renderPick();beep(600,.08)}};
 $('#who').onclick=e=>{const b=e.target.closest('button');if(b){S.edit=+b.dataset.e;renderPick();beep(700,.08)}};
 $('#weaps').onclick=e=>{const b=e.target.closest('button');if(b){S.weap=+b.dataset.i;renderPick();beep(300,.12,'sawtooth',.04,900)}};
 $('#pets').onclick=e=>{const b=e.target.closest('button');if(b){S.pet=+b.dataset.i;renderPick();beep(880,.08)}};
@@ -359,7 +381,8 @@ function drawPreview(f){
  pc.clearRect(0,0,340,340);
  pc.fillStyle='rgba(27,26,58,.12)';pc.beginPath();pc.ellipse(170,300,90,14,0,0,7);pc.fill();
  const j=Math.max(0,Math.sin(f*.04))**3*40;
- if(S.players===2){const o=S.heroes[1-S.edit];pc.globalAlpha=.9;hero(pc,S.edit?60:285,300,3.2,CHARS[o.char],COLORS[o.color],o.hat,S.edit?1:-1,f+40,false,.75,o.weap)}
+ if(NET.role)NET.heroes.filter((_,i)=>i!==NET.me).forEach((o,i)=>hero(pc,[285,55,170][i],[300,300,95][i],i===2?2.2:3.2,CHARS[o.char],COLORS[o.color],o.hat,i===1?1:-1,f+40*(i+1),false,.8,o.weap));
+ else if(S.players===2){const o=S.heroes[1-S.edit];pc.globalAlpha=.9;hero(pc,S.edit?60:285,300,3.2,CHARS[o.char],COLORS[o.color],o.hat,S.edit?1:-1,f+40,false,.75,o.weap)}
  hero(pc,170,300-j,8,CHARS[S.char],COLORS[S.color],S.hat,1,f,j<1,1,S.weap,S.weap===2&&f%90<12?12-f%90:0);
 }
 
@@ -432,9 +455,10 @@ function puIcon(c,x,y,k,s=1,t=0){
  if(k==='x2'){c.fillStyle='#ffd23f';c.beginPath();c.arc(0,0,8,0,7);c.fill();c.fillStyle='#8a5a00';c.font='10px "Lilita One",sans-serif';c.textAlign='center';c.fillText('x2',0,4)}
  c.restore();
 }
+const earn=n=>{S.bank+=n;G.earn+=n};
 function grabPU(P,u){
  u.got=1;const d=PU[u.k];[784,988,1319].forEach((f,i)=>beep(f,.1,'square',.05,0,i*.06));puff(u.x,u.y,'#fff',10,2.5);
- if(u.k==='heart'){if(G.hearts<G.maxH){G.hearts++;hud()}else{S.bank+=10;G.banner={text:'Hearts full: +10 coins',t:60};return}}
+ if(u.k==='heart'){if(G.hearts<G.maxH){G.hearts++;hud()}else{earn(10);G.banner={text:'Hearts full: +10 coins',t:60};return}}
  else if(u.k==='shield')P.fx.shield=1;
  else P.fx[u.k]=d.t;
  G.banner={text:d.name+'!',t:60};
@@ -454,11 +478,11 @@ function puFront(P,hx,t){
  if(P.fx.shield){ctx.strokeStyle='rgba(76,242,255,'+(.6+.3*Math.sin(t*.15))+')';ctx.lineWidth=3;ctx.beginPath();ctx.arc(hx,P.y+12,24,0,7);ctx.stroke();ctx.fillStyle='rgba(76,242,255,.12)';ctx.fill()}
 }
 function puHud(t){
- G.ps.forEach((P,i)=>{let x=14;const y=56+i*30;
+ G.loc.forEach((P,i)=>{let x=14;const y=56+i*30;
   for(const k of['star','wings','speed','x2','shield']){const v=P.fx[k];if(!v)continue;
    ctx.fillStyle='rgba(0,0,0,.4)';rr(ctx,x-4,y-14,k==='shield'?30:78,28,10);ctx.fill();puIcon(ctx,x+11,y,k,1,t);
    if(k!=='shield'){ctx.fillStyle='rgba(255,255,255,.3)';rr(ctx,x+26,y-3,44,6,3);ctx.fill();ctx.fillStyle='#ffd23f';rr(ctx,x+26,y-3,44*v/PU[k].t,6,3);ctx.fill();x+=86}else x+=38}
-  if(G.ps.length>1&&x>14){ctx.fillStyle='#fff';ctx.font='13px "Lilita One",sans-serif';ctx.fillText('P'+(i+1),x,y+5)}});
+  if(G.loc.length>1&&x>14){ctx.fillStyle='#fff';ctx.font='13px "Lilita One",sans-serif';ctx.fillText('P'+(i+1),x,y+5)}});
 }
 
 /* ---------- bosses ---------- */
@@ -488,7 +512,7 @@ function bossStep(){
   else{B.vy=-11*Math.sqrt(gr/.55);B.vx=dir*(1.6+G.n*.15);beep(140,.2,'triangle',.05,280)}
   B.cool=Math.max(50,100-G.n*5)}
  for(const P of G.ps){if(G.state!=='play')break;if(P.x<B.x+B.w-4&&P.x+P.w>B.x+4&&P.y<B.y+B.h&&P.y+P.h>B.y+6){
-  if(P.vy>0&&P.y+P.h-P.vy<=B.y+14){P.vy=-11;P.jumps=1;hitBoss(2)}else if(P.fx.star>0)hitBoss(1);else hurt(P)}}
+  if(P.vy>0&&P.y+P.h-reach(P)<=B.y+14){P.vy=-11;P.jumps=1;if(P.k<0)P.safe=25;hitBoss(2)}else if(P.fx.star>0)hitBoss(1);else hurt(P)}}
  for(const s of G.bshots){s.life--;
   if(s.k==='bolt'){if(s.warn>0){s.warn--;if(!s.warn){G.shake=6;beep(1800,.25,'sawtooth',.06,100)}}else for(const P of G.ps)if(Math.abs(P.x+11-s.x)<18)hurt(P);continue}
   if(s.k==='aim'){s.x+=s.vx;s.y+=s.vy;if(sol(s.x,s.y)){s.life=0;puff(s.x,s.y,'#fff',4,1.5)}}
@@ -566,6 +590,7 @@ function bossHud(){const B=G.boss;if(G.banner&&G.banner.t>0){G.banner.t--;ctx.sa
 
 /* ---------- levels ---------- */
 function goLevels(){
+ if(NET.role==='guest')return show('build');
  $('#lvList').innerHTML=TH.map((th,i)=>{const lock=!OWNER&&i+1>S.unlocked,b=S.best[i],dark=th.dk;
   return`<button data-i="${i}" ${lock?'disabled':''} style="background:linear-gradient(${th.sky[0]},${th.sky[1]});--g:${th.dirt};--t:${th.top}"><span class="${dark?'dk':''}"><small>World ${i+1}</small><strong>${th.name}</strong><small>${lock?'Locked: beat the world before':b!=null?`Best: ${b} coins`:'Not played yet'}</small></span></button>`}).join('');
  show('levels');
@@ -606,26 +631,37 @@ function gen(n){
 
 /* ---------- game ---------- */
 const cv=$('#cv'),ctx=cv.getContext('2d');
-const KS=[{L:0,R:0,J:0,A:0},{L:0,R:0,J:0,A:0}];let G=null;
+const KS=[{L:0,R:0,J:0,A:0},{L:0,R:0,J:0,A:0}];
 function start(n){
- const L=gen(n),mk=i=>({i,cfg:S.heroes[i],x:(2+i)*T,y:(ROWS-3)*T-28,w:22,h:28,vx:0,vy:0,on:0,face:1,coy:0,buf:0,jumps:0,inv:0,cd:0,atk:0,fx:{star:0,wings:0,speed:0,x2:0,shield:0}});
- const ps=[...Array(S.players===2?2:1)].map((_,i)=>mk(i)),hp=ps.reduce((a,p)=>a+CHARS[p.cfg.char].hp+(has('up-heart')?1:0),0);
- G={n,...L,t:0,cam:0,hearts:hp,maxH:hp,got:0,state:'play',parts:[],shots:[],shake:0,start:{x:2*T,y:(ROWS-3)*T},ps,pet:{x:2*T,y:(ROWS-5)*T},camY:MH-VH};
+ if(NET.role==='guest')return;
+ if(NET.role==='host'){NET.heroes=[myHero(),...NET.conns.filter(c=>c.ready).map(c=>c.hero)];begin(n,NET.heroes,0);sendStart(n)}
+ else begin(n,S.players===2?S.heroes.slice(0,2):[S.heroes[0]],-1);
+}
+/* me: this computer's seat when online, or -1 when everyone shares this keyboard */
+function begin(n,cfgs,me,hearts){
+ const net=me>=0,own={rapid:has('up-rapid'),magnet:has('up-magnet'),heart:has('up-heart')};
+ const L=gen(n),mk=(c,i)=>({i,k:net?(i===me?0:-1):i,cfg:net?{...c}:Object.assign(Object.create(c),own),x:(2+i)*T,y:(ROWS-3)*T-28,w:22,h:28,vx:0,vy:0,on:0,face:1,coy:0,buf:0,jumps:0,inv:0,cd:0,atk:0,fx:{star:0,wings:0,speed:0,x2:0,shield:0},ep:0,wait:0,tp:0,safe:0,q:[],K:{L:0,R:0,J:0,A:0}});
+ const ps=cfgs.map(mk),hp=hearts||ps.reduce((a,p)=>a+CHARS[p.cfg.char].hp+(p.cfg.heart?1:0),0);
+ L.en.forEach((e,i)=>e.id=i);
+ G={n,...L,net,loc:ps.filter(p=>p.k>=0),ev:[],earn:0,base:L.coins.length,menu:0,t:0,cam:0,hearts:hp,maxH:hp,got:0,state:'play',parts:[],shots:[],shake:0,start:{x:2*T,y:(ROWS-3)*T},ps,pet:{x:2*T,y:(ROWS-5)*T},camY:MH-VH};
  G.boss=mkBoss(n,G.arena);G.bshots=[];G.banner=null;G.gateOpen=0;
  G.plSet=new Set(G.pl.flatMap(p=>[0,1,2].map(i=>p.r*1e4+p.c+i)));
  $('#ov').hidden=true;$('#lvName').textContent=`${n+1}. ${TH[n].name}`;
- $('.keys').textContent=ps.length>1?'Player 1: A and D to move, W to jump, F to attack. Player 2: arrow keys to move, Up to jump, L or Enter to attack. P to pause.':'Arrow keys or A and D to move. Space, W or Up to jump. F or X to attack. P to pause.';
- hud();show('play');beep(440,.1);beep(660,.12,'square',.05,0,.1);
+ $('.keys').textContent=G.loc.length>1?'Player 1: A and D to move, W to jump, F to attack. Player 2: arrow keys to move, Up to jump, L or Enter to attack. P to pause.':'Arrow keys or A and D to move. Space, W or Up to jump. F or X to attack. P to pause.';
+ hud();if(scr.v!=='play')show('play');beep(440,.1);beep(660,.12,'square',.05,0,.1);
 }
-function hud(){$('#hearts').textContent='♥'.repeat(Math.max(0,G.hearts))+'♡'.repeat(Math.max(0,G.maxH-G.hearts));$('#coinCt').textContent=`Coins ${G.got} / ${G.coins.length}`}
+function hud(){$('#hearts').textContent=G.maxH>10?`♥ ${Math.max(0,G.hearts)} / ${G.maxH}`:'♥'.repeat(Math.max(0,G.hearts))+'♡'.repeat(Math.max(0,G.maxH-G.hearts));$('#coinCt').textContent=`Coins ${G.got} / ${G.coins.length}`}
 function overlay(t,p,btns){$('#ovT').textContent=t;$('#ovP').textContent=p;$('#ovB').innerHTML=btns.map((b,i)=>`<button class="btn ${i?'alt':''}" data-i="${i}">${b[0]}</button>`).join('');$('#ovB').onclick=e=>{const b=e.target.closest('button');if(b)btns[+b.dataset.i][1]()};$('#ov').hidden=false;$('#ovB button').focus()}
-function pause(){if(!G||G.state!=='play')return;G.state='pause';overlay('Paused','Take a breather.',[['Resume',resume],['Restart',()=>start(G.n)],['Levels',goLevels],['Change hero',()=>show('build')]])}
-function resume(){G.state='play';$('#ov').hidden=true}
+function pause(){if(!G||G.state!=='play')return;
+ if(NET.role==='guest'){if(G.menu)return resume();G.menu=1;return overlay('Menu','The game keeps going for everyone while this is open.',[['Keep playing',resume],['Leave room',()=>netStop()]])}
+ if(NET.role==='host'){G.state='pause';snapshot();return overlay('Paused','The game is paused for everyone.',[['Resume',resume],['Restart',()=>start(G.n)],['Levels',goLevels],['Change hero',()=>show('build')]])}
+ G.state='pause';overlay('Paused','Take a breather.',[['Resume',resume],['Restart',()=>start(G.n)],['Levels',goLevels],['Change hero',()=>show('build')]])}
+function resume(){G.menu=0;G.state='play';$('#ov').hidden=true}
 $('#pauseB').onclick=()=>G&&G.state==='pause'?resume():pause();
 
 const tile=(c,r)=>r<0||r>=ROWS?0:c<0||c>=G.W?1:G.m[r][c];
 const sol=(px,py)=>tile(Math.floor(px/T),Math.floor(py/T))===1;
-function puff(x,y,col,n=8,sp=3){for(let i=0;i<n;i++)G.parts.push({x,y,vx:(Math.random()-.5)*sp*2,vy:-Math.random()*sp,life:30,col})}
+function puff(x,y,col,n=8,sp=3){if(quiet)return;if(rec&&G.ev.length<60)G.ev.push(['p',Math.round(x),Math.round(y),col,n,sp]);for(let i=0;i<n;i++)G.parts.push({x,y,vx:(Math.random()-.5)*sp*2,vy:-Math.random()*sp,life:30,col})}
 function kill(e){e.dead=1;beep(200,.12,'square',.06,600);puff(e.x+13,e.y+11,TH[G.n].enemy,10,3)}
 function blast(s){if(s.ex)return;s.ex=1;s.life=0;G.shake=10;beep(120,.4,'sawtooth',.07,40);puff(s.x,s.y,'#ff9f1c',22,5);puff(s.x,s.y,'#ffd23f',12,4);
  for(const e of G.en)if(!e.dead&&Math.hypot(e.x+13-s.x,e.y+11-s.y)<75)kill(e);
@@ -634,7 +670,7 @@ function attack(P){
  const cfg=P.cfg,w=WEAPONS[cfg.weap];if(!cfg.weap||P.cd>0)return;
  const f=P.face,x=P.x+P.w/2+f*12,y=P.y+14,add=o=>G.shots.push({x,y,life:60,o:P,...o});
  if(w.id==='boom'&&G.shots.some(s=>s.k==='boom'&&s.o===P))return;
- P.cd=Math.round(w.cd*(has('up-rapid')?.55:1));
+ P.cd=Math.round(w.cd*(cfg.rapid?.55:1));
  if(w.id==='blaster'){add({k:'blaster',vx:f*10,vy:0});beep(900,.08,'square',.04,300)}
  if(w.id==='sword'){P.atk=12;beep(260,.12,'sawtooth',.04,1000)}
  if(w.id==='boom'){add({k:'boom',vx:f*8.5,vy:0,life:240,back:0,rot:0});beep(600,.2,'triangle',.05,350)}
@@ -647,7 +683,7 @@ function attack(P){
  if(w.id==='star'){for(const a of[-.22,0,.22])add({k:'star',vx:f*7.5*Math.cos(a),vy:7.5*Math.sin(a),life:45,rot:0});beep(1200,.15,'triangle',.04,1800)}
 }
 function hurt(P,fell){
- if(!fell&&P.inv>0)return;
+ if(!fell&&(P.inv>0||P.safe>0))return;
  if(!fell&&P.fx){if(P.fx.star>0)return;if(P.fx.shield){P.fx.shield=0;P.inv=70;beep(600,.25,'triangle',.06,1200);puff(P.x+11,P.y+14,'#4cf2ff',14,3);return}}
  G.hearts--;hud();beep(300,.35,'sawtooth',.05,80);
  if(G.hearts<=0){G.state='over';overlay('Out of hearts','So close! Give it another go.',[['Try again',()=>start(G.n)],['Levels',goLevels],['Change hero',()=>show('build')]]);return}
@@ -656,15 +692,16 @@ function hurt(P,fell){
  else{P.vy=-7;P.vx=-P.face*3}
 }
 function win(){
- G.state='done';const n=G.n;S.unlocked=Math.max(S.unlocked,n+2);S.best[n]=Math.max(S.best[n]||0,G.got);save();
+ G.state='done';const net=G.net,me=G;const n=G.n;S.unlocked=Math.max(S.unlocked,n+2);S.best[n]=Math.max(S.best[n]||0,G.got);save();
  [523,659,784,1047].forEach((f,i)=>beep(f,.18,'square',.05,0,i*.12));
  for(let i=0;i<60;i++)G.parts.push({x:G.flag.x+Math.random()*60-30,y:G.flag.y-140,vx:(Math.random()-.5)*6,vy:-Math.random()*6,life:90,col:['#ffd23f','#ff5d8f','#3a86ff','#5fd068'][i%4]});
  const all=G.got===G.coins.length,last=n===TH.length-1;
- setTimeout(()=>overlay(last?'You beat all ten worlds!':'World cleared!',`You grabbed ${G.got} of ${G.coins.length} coins${all?'. Every single one!':'.'} Your wallet now has ${S.bank} coins to spend in the shop.`,
-  last?[['Play again',()=>start(0)],['Levels',goLevels],['New hero',()=>show('build')]]:[['Next world',()=>start(n+1)],['Replay',()=>start(n)],['Levels',goLevels]]),700);
+ if(NET.role==='guest'){setTimeout(()=>{if(G===me&&G.state==='done')guestMenu(last?'You beat all ten worlds!':'World cleared!',`Your team grabbed ${G.got} of ${G.coins.length} coins. `+waitText)},700);return}
+ setTimeout(()=>{if(G===me&&G.state==='done')overlay(last?'You beat all ten worlds!':'World cleared!',`You grabbed ${G.got} of ${G.coins.length} coins${all?'. Every single one!':'.'} Your wallet now has ${S.bank} coins to spend in the shop.`,
+  last?[['Play again',()=>start(0)],['Levels',goLevels],['New hero',()=>show('build')]]:[['Next world',()=>start(n+1)],['Replay',()=>start(n)],['Levels',goLevels]])},700);
 }
 
-function stepPlayer(P,K){
+function movePlayer(P,K){
  const ch=CHARS[P.cfg.char],th=TH[G.n],fric=ch.fric||th.fric||.78;
  const fast=P.fx.speed>0?1.5:1,acc=(P.on?.7:.45)*fast;
  if(K.L){P.vx-=acc;P.face=-1}
@@ -687,7 +724,9 @@ P.vy+=TH[G.n].grav||.55;
  P.y+=P.vy;const was=P.on;P.on=0;
  if(P.vy>=0){const r=Math.floor((P.y+P.h)/T);if(sol(P.x+2,r*T)||sol(P.x+P.w-2,r*T)){P.y=r*T-P.h;P.vy=0;P.on=1;P.jumps=0;if(!was)puff(P.x+11,P.y+P.h,'rgba(255,255,255,.7)',4,1.2)}}
  else{const r=Math.floor(P.y/T);if(sol(P.x+2,r*T)||sol(P.x+P.w-2,r*T)){P.y=(r+1)*T;P.vy=0}}
- if(P.inv>0)P.inv--;
+}
+function stepPlayer(P,K){
+ if(P.inv>0)P.inv--;if(P.safe>0)P.safe--;
  for(const k of['star','wings','speed','x2'])if(P.fx[k]>0){P.fx[k]--;if(P.fx[k]===90)beep(500,.08,'square',.03)}
  if(P.cd>0)P.cd--;
  if(K.A)attack(P);
@@ -702,9 +741,20 @@ P.vy+=TH[G.n].grav||.55;
 function update(){
  G.t++;
  for(const p of G.parts){p.x+=p.vx;p.y+=p.vy;p.vy+=.25;p.life--}G.parts=G.parts.filter(p=>p.life>0);
- if(G.state!=='play')return;
+ if(G.state==='left')return;
  if(G.shake>0)G.shake*=.85;
- for(const P of G.ps){stepPlayer(P,KS[P.i]);if(G.state!=='play')return}
+ if(NET.role==='guest'&&G.net){if(G.state==='play')guestTick();return camStep()}
+ if(G.state!=='play')return;
+ if(!G.net){for(const P of G.ps){movePlayer(P,KS[P.k]);stepPlayer(P,KS[P.k]);if(G.state!=='play')return}return world()}
+ const before=new Map();
+ for(const P of G.ps){if(P.k===0)movePlayer(P,KS[0]);else{remoteStep(P);before.set(P,{x:P.x,y:P.y,vx:P.vx,vy:P.vy,w:P.wait})}}
+ rec=true;
+ try{for(const P of G.ps){stepPlayer(P,P.k===0?KS[0]:P.K);if(G.state!=='play')break}if(G.state==='play')world()}finally{rec=false}
+ hostTick(before);
+}
+const reach=P=>P.k<0?Math.max(P.vy*2,14):P.vy;
+const pull=P=>{if(P.y<MH-60)for(const c of G.coins){if(c.got)continue;const dx=P.x+11-c.x,dy=P.y+14-c.y,d=Math.hypot(dx,dy);if(d<130&&d>1){c.x+=dx/d*6;c.y+=dy/d*6}}};
+function world(){
  const th=TH[G.n];
  for(const s of G.shots){s.life--;
   if(s.k==='boom'){const P=s.o;s.rot+=.5;if(!s.back){s.vx*=.955;if(Math.abs(s.vx)<1.3)s.back=1}
@@ -716,7 +766,7 @@ function update(){
   else if(s.k==='rocket'){s.x+=s.vx;if(G.t%2)puff(s.x-s.vx,s.y,'rgba(200,200,200,.7)',1,.8);if(sol(s.x,s.y))blast(s)}
   else if(s.k==='bomb'){s.vy+=.4;s.x+=s.vx;s.y+=s.vy;if(sol(s.x,s.y+5)||sol(s.x,s.y)||s.life<=0)blast(s)}
   else{s.x+=s.vx;s.y+=s.vy;s.rot=(s.rot||0)+.3;if(sol(s.x,s.y)){s.life=0;puff(s.x,s.y,'#fff',3,1.5)}}
-  if(s.y>MH+40||(s.k!=='boom'&&(s.x<G.cam-80||s.x>G.cam+VW+80)))s.life=0;
+  if(s.y>MH+40||(s.k!=='boom'&&(G.net&&s.o?Math.abs(s.x-s.o.x)>VW*.75:s.x<G.cam-80||s.x>G.cam+VW+80)))s.life=0;
   if(s.life>0&&s.k!=='zap'&&bossHit(s)){if(s.k==='bomb'||s.k==='rocket')blast(s);else{hitBoss(1);if(s.k!=='boom')s.life=0}}
   if(s.life>0&&s.k!=='zap')for(const e of G.en)if(!e.dead&&s.x>e.x-6&&s.x<e.x+e.w+6&&s.y>e.y-8&&s.y<e.y+e.h+6){
    if(s.k==='bomb'||s.k==='rocket'){blast(s);break}kill(e);if(s.k!=='boom')s.life=0;break}
@@ -730,7 +780,7 @@ function update(){
    if(e.dead||G.state!=='play')break;
    if(P.x<e.x+e.w&&P.x+P.w>e.x&&P.y<e.y+e.h&&P.y+P.h>e.y){
     if(P.fx.star>0)kill(e);
-    else if(e.type!=='spiky'&&P.vy>0&&P.y+P.h-P.vy<=e.y+8){kill(e);P.vy=-8.5;P.jumps=1}
+    else if(e.type!=='spiky'&&P.vy>0&&P.y+P.h-reach(P)<=e.y+8){kill(e);P.vy=-8.5;P.jumps=1;if(P.k<0)P.safe=20}
     else hurt(P);
    }
   }
@@ -739,20 +789,23 @@ function update(){
  bossStep();
  if(G.state!=='play')return;
  for(const P of G.ps){
-  if(has('up-magnet')&&P.y<MH-60)for(const c of G.coins){if(c.got)continue;const dx=P.x+11-c.x,dy=P.y+14-c.y,d=Math.hypot(dx,dy);if(d<130&&d>1){c.x+=dx/d*6;c.y+=dy/d*6}}
+  if(P.cfg.magnet)pull(P);
   for(const u of G.pu)if(!u.got&&(P.x+11-u.x)**2+(P.y+14-u.y)**2<700)grabPU(P,u);
-  for(const c of G.coins)if(!c.got&&(P.x+11-c.x)**2+(P.y+14-c.y)**2<400){c.got=1;G.got++;S.bank+=P.fx.x2>0?2:1;hud();beep(988,.07,'square',.04);beep(1319,.12,'square',.04,0,.06);puff(c.x,c.y,'#ffd23f',5,2)}
+  for(const c of G.coins)if(!c.got&&(P.x+11-c.x)**2+(P.y+14-c.y)**2<400){c.got=1;G.got++;earn(P.fx.x2>0?2:1);hud();beep(988,.07,'square',.04);beep(1319,.12,'square',.04,0,.06);puff(c.x,c.y,'#ffd23f',5,2)}
   for(const q of G.cps)if(!q.on&&P.x>q.x){q.on=1;beep(660,.1);beep(880,.15,'square',.05,0,.1);puff(q.x+16,q.y-60,'#5fd068',12,3)}
   if(G.state==='play'&&P.x+P.w>G.flag.x)win();
  }
- const xs=G.ps.map(p=>p.x),two=G.ps.length>1;
+ camStep();
+}
+function camStep(){
+ const xs=G.loc.map(p=>p.x),two=G.loc.length>1;
  const tgt=two?(Math.min(...xs)+Math.max(...xs))/2-VW/2+11:xs[0]-VW*.4;
  G.cam+=(tgt-G.cam)*.15;G.cam=Math.max(0,Math.min(G.W*T-VW,G.cam));
  if(two)for(const P of G.ps){if(P.x<G.cam){P.x=G.cam;if(P.vx<0)P.vx=0}if(P.x+P.w>G.cam+VW){P.x=G.cam+VW-P.w;if(P.vx>0)P.vx=0}}
- const ys=G.ps.map(p=>p.y),ty=(two?(Math.min(...ys)+Math.max(...ys))/2:ys[0])-VH*.55;
+ const ys=G.loc.map(p=>p.y),ty=(two?(Math.min(...ys)+Math.max(...ys))/2:ys[0])-VH*.55;
  G.camY+=(ty-G.camY)*.12;G.camY=Math.max(0,Math.min(MH-VH,G.camY));
  if(two)for(const P of G.ps){const o=G.ps[1-P.i];if(P.y>G.camY+VH+40&&P.y<MH-40&&o.on&&o.y<P.y-VH*.5){P.x=o.x;P.y=o.y;P.vx=P.vy=0;P.inv=60;puff(P.x+11,P.y+14,'#fff',10,2)}}
- {const P=G.ps[0],q=G.pet;q.x+=(P.x+11-P.face*28-q.x)*.1;q.y+=(P.y-14+Math.sin(G.t*.07)*5-q.y)*.1;if(S.pet===3&&G.t%6===0)puff(q.x,q.y,'#fff6a8',1,.6);if(S.pet===4&&G.t%40===0)puff(q.x+P.face*8,q.y-4,'rgba(220,220,220,.8)',3,.8)}
+ {const P=G.loc[0],q=G.pet;q.x+=(P.x+11-P.face*28-q.x)*.1;q.y+=(P.y-14+Math.sin(G.t*.07)*5-q.y)*.1;if(S.pet===3&&G.t%6===0)puff(q.x,q.y,'#fff6a8',1,.6);if(S.pet===4&&G.t%40===0)puff(q.x+P.face*8,q.y-4,'rgba(220,220,220,.8)',3,.8)}
 }
 
 function bg(th,cam,t){
@@ -940,10 +993,10 @@ function draw(){
  for(const s of G.bshots)bshotDraw(s,cam,t);
  for(const P of G.ps){const blink=P.inv>0&&Math.floor(P.inv/5)%2,cf=P.cfg,wp=cf.weap===3&&G.shots.some(s=>s.k==='boom'&&s.o===P)?0:cf.weap,hx=P.x+P.w/2-cam;
   if(G.state!=='over')puBehind(P,hx,t);
-  if(P.i===0&&S.pet&&G.state!=='over')petDraw(ctx,G.pet.x-cam,G.pet.y,1.1,S.pet,t,P.face);
+  if(P.k===0&&S.pet&&G.state!=='over')petDraw(ctx,G.pet.x-cam,G.pet.y,1.1,S.pet,t,P.face);
   if(G.state!=='over')hero(ctx,hx,P.y+P.h,1.05,CHARS[cf.char],COLORS[cf.color],cf.hat,P.face,t+P.i*40,P.on&&Math.abs(P.vx)>.4,blink?.35:1,wp,P.atk);
   if(G.state!=='over')puFront(P,hx,t);
-  if(G.ps.length>1){ctx.font='14px "Lilita One",sans-serif';ctx.textAlign='center';ctx.fillStyle='rgba(0,0,0,.4)';ctx.fillText('P'+(P.i+1),hx+1,P.y-17);ctx.fillStyle=P.i?'#4cf2ff':'#ffd23f';ctx.fillText('P'+(P.i+1),hx,P.y-18);ctx.textAlign='start'}}
+  if(G.ps.length>1||G.net&&NET.heroes.length>1){ctx.font='14px "Lilita One",sans-serif';ctx.textAlign='center';ctx.fillStyle='rgba(0,0,0,.4)';ctx.fillText('P'+(P.i+1),hx+1,P.y-17);ctx.fillStyle=PCOL[P.i];ctx.fillText('P'+(P.i+1),hx,P.y-18);ctx.textAlign='start'}}
  for(const s of G.shots){const x=s.x-cam,y=s.y;ctx.save();ctx.translate(x,y);
   if(s.k==='blaster'){ctx.fillStyle='rgba(76,242,255,.45)';rr(ctx,-10,-4,20,8,4);ctx.fill();ctx.fillStyle='#fff';rr(ctx,-7,-1.5,14,3,1.5);ctx.fill()}
   if(s.k==='boom'){ctx.rotate(s.rot);ctx.strokeStyle='#c8873a';ctx.lineWidth=5;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-9,-7);ctx.lineTo(0,0);ctx.lineTo(-9,7);ctx.stroke()}
@@ -962,20 +1015,199 @@ function draw(){
 /* ---------- input ---------- */
 const KM1={ArrowLeft:'L',KeyA:'L',ArrowRight:'R',KeyD:'R',Space:'J',ArrowUp:'J',KeyW:'J',KeyF:'A',KeyX:'A',KeyK:'A'};
 const KM2={KeyA:[0,'L'],KeyD:[0,'R'],KeyW:[0,'J'],Space:[0,'J'],KeyF:[0,'A'],ArrowLeft:[1,'L'],ArrowRight:[1,'R'],ArrowUp:[1,'J'],KeyL:[1,'A'],Enter:[1,'A'],Slash:[1,'A'],Period:[1,'A']};
-const keyOf=code=>{if(G&&G.ps.length>1)return KM2[code];const k=KM1[code];return k&&[0,k]};
+const keyOf=code=>{if(G&&G.loc.length>1)return KM2[code];const k=KM1[code];return k&&[0,k]};
 addEventListener('keydown',e=>{
  if(scr.v!=='play')return;
  if(e.code==='KeyP'||e.code==='Escape'){G&&G.state==='pause'?resume():pause();return}
  const m=keyOf(e.code);if(!m)return;
- if(G&&G.state!=='play'&&e.target.closest&&e.target.closest('button'))return;
- e.preventDefault();const[i,k]=m;if(k==='J'&&!e.repeat&&G&&G.ps[i])G.ps[i].buf=7;KS[i][k]=1;
+ if(G&&(G.state!=='play'||G.menu)&&e.target.closest&&e.target.closest('button'))return;
+ e.preventDefault();const[i,k]=m;if(k==='J'&&!e.repeat&&G&&G.loc[i]&&!G.menu)G.loc[i].buf=7;KS[i][k]=1;
 });
 addEventListener('keyup',e=>{const m=keyOf(e.code);if(m)KS[m[0]][m[1]]=0;const k=KM1[e.code];if(k)KS[0][k]=0});
 addEventListener('blur',()=>{for(const k of KS)k.L=k.R=k.J=k.A=0});
 $('#touch').querySelectorAll('button').forEach(b=>{const k=b.dataset.k,K=KS[0];
- b.addEventListener('pointerdown',e=>{e.preventDefault();K[k]=1;if(k==='J'&&G)G.ps[0].buf=7;try{b.setPointerCapture(e.pointerId)}catch(_){}});
+ b.addEventListener('pointerdown',e=>{e.preventDefault();K[k]=1;if(k==='J'&&G)G.loc[0].buf=7;try{b.setPointerCapture(e.pointerId)}catch(_){}});
  for(const ev of['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,()=>K[k]=0);
  b.addEventListener('contextmenu',e=>e.preventDefault())});
+
+/* ---------- online play ----------
+ One player hosts and is the referee: enemies, bosses, coins, hits and hearts run on the host.
+ Every player moves their own hero on their own computer, so jumping never feels laggy.
+ NET.role: '' offline, 'host' or 'guest'. Heroes are kept in seat order, the host first. */
+const NV=1,MAXP=4,PCOL=['#ffd23f','#4cf2ff','#ff8fc2','#8dff8a'];
+const PAGES='https://zain-io.github.io/hop-heroes/';
+const NET={role:'',open:false,code:'',peer:null,conns:[],host:null,me:0,heroes:[],seats:[],msg:'',busy:false,tick:0,mv:0};
+const num=(v,a,b,d=0)=>typeof v==='number'&&isFinite(v)?Math.max(a,Math.min(b,v)):d;
+const int=(v,a,b,d=0)=>Math.round(num(v,a,b,d));
+const r1=v=>Math.round(v*10)/10,r2=v=>Math.round(v*100)/100;
+const myHero=()=>{const h=S.heroes[0];return{char:h.char,color:h.color,hat:h.hat,weap:h.weap,rapid:has('up-rapid')?1:0,magnet:has('up-magnet')?1:0,heart:has('up-heart')?1:0}};
+const cleanHero=h=>{h=h&&typeof h==='object'?h:{};return{char:int(h.char,0,CHARS.length-1),color:int(h.color,0,COLORS.length-1),hat:int(h.hat,0,HATS.length-1),weap:int(h.weap,0,WEAPONS.length-1),rapid:h.rapid?1:0,magnet:h.magnet?1:0,heart:h.heart?1:0}};
+const tx=(c,o)=>{try{if(c&&c.open)c.send(o)}catch(e){}};
+const txAll=o=>{for(const c of NET.conns)if(c.ready)tx(c,o)};
+
+function netUI(){
+ const on=NET.open||!!NET.role;$('#net').hidden=!on;if(!on)return;
+ const blocked=!!(window.claude&&window.claude.use)||!window.RTCPeerConnection;
+ $('#netOff').hidden=!blocked;$('#netSetup').hidden=blocked||!!NET.role;$('#netRoom').hidden=!NET.role;
+ $('#netHost').disabled=$('#netJoin').disabled=NET.busy;$('#netMsg').textContent=NET.msg;$('#netMsg').hidden=!NET.msg;
+ if(NET.role){$('#netCode').textContent=NET.code;$('#netCopy').hidden=NET.role!=='host';
+  $('#netWho').textContent=NET.heroes.map((h,i)=>`P${i+1} ${CHARS[h.char].name}${i===NET.me?' (you)':''}`).join(', ');
+  $('#netHint').textContent=NET.role==='host'?(NET.heroes.length<2?'Send the link or the code to your friends. You can start whenever you like.':'Everyone is ready. Choose a level to start.'):'You are in! The host picks the world, and it starts for everyone.'}
+ $('#toLevels').hidden=NET.role==='guest';
+}
+const netSay=m=>{NET.msg=m;netUI()};
+let peerLib=null;
+const loadPeer=()=>window.Peer?Promise.resolve():peerLib=peerLib||new Promise((ok,no)=>{const s=document.createElement('script');s.src='peerjs.min.js';s.onload=ok;s.onerror=()=>{peerLib=null;s.remove();no()};document.head.append(s)});
+const newCode=()=>{const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789',b=crypto.getRandomValues(new Uint32Array(5));return[...b].map(v=>A[v%A.length]).join('')};
+const peerId=c=>'hopheroes-v1-'+c;
+const mkPeer=id=>new window.Peer(id,Object.assign({debug:0},window.HOP_PEER||{}));
+const NERR={'peer-unavailable':'No room with that code. Check the code, and that your friend still has the game open.','network':'Could not reach the room service. Check your internet and try again.','server-error':'The room service is having trouble. Try again in a minute.','socket-error':'Could not reach the room service. Check your internet and try again.','browser-incompatible':'This browser cannot play online. Try Chrome, Edge, Firefox or Safari.'};
+
+function netStop(msg=''){
+ const p=NET.peer,was=NET.role,wasPlay=scr.v==='play'&&G&&G.net;
+ Object.assign(NET,{role:'',peer:null,conns:[],host:null,me:0,heroes:[],busy:false,code:''});
+ if(p)try{p.destroy()}catch(e){}
+ $('#toLevels').hidden=false;
+ if(was&&wasPlay){G.state='left';if(msg)overlay('Game ended',msg,[['OK',()=>show('build')]]);else show('build')}
+ netSay(msg);if(was)renderPick();
+}
+async function netHost(){
+ if(NET.busy||NET.role)return;NET.busy=true;netSay('Making a room...');
+ try{await loadPeer()}catch(e){NET.busy=false;return netSay('Online play could not load. Check your internet and try again.')}
+ const code=newCode(),p=NET.peer=mkPeer(peerId(code));
+ p.on('open',()=>{if(NET.peer!==p||NET.role)return;Object.assign(NET,{role:'host',busy:false,code,me:0,heroes:[myHero()],conns:[]});S.players=1;S.edit=0;netSay('');renderPick();beep(660,.1);beep(880,.12,'square',.05,0,.1)});
+ p.on('connection',c=>{c.on('open',()=>{c.seen=Date.now();if(NET.conns.length>=MAXP-1){tx(c,{t:'no',m:'That room is full.'});setTimeout(()=>c.close(),500);return}NET.conns.push(c)});
+  c.on('data',d=>hostData(c,d));c.on('close',()=>dropGuest(c));c.on('error',()=>dropGuest(c))});
+ p.on('disconnected',()=>{if(NET.peer===p&&!p.destroyed)setTimeout(()=>{if(NET.peer===p&&p.disconnected&&!p.destroyed)try{p.reconnect()}catch(e){}},2000)});
+ p.on('error',e=>{if(NET.peer!==p||NET.role)return;p.destroy();NET.peer=null;NET.busy=false;netSay(NERR[e.type]||'Could not make a room. Please try again.')});
+}
+async function netJoin(raw){
+ const code=String(raw||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+ if(NET.busy||NET.role)return;if(code.length!==5)return netSay('Type the 5 letter code your friend sent you.');
+ NET.busy=true;netSay('Joining...');
+ try{await loadPeer()}catch(e){NET.busy=false;return netSay('Online play could not load. Check your internet and try again.')}
+ const p=NET.peer=mkPeer(undefined);
+ const fail=m=>{if(NET.peer!==p)return;if(NET.role)return netStop(m);clearTimeout(tm);NET.peer=null;NET.busy=false;try{p.destroy()}catch(e){}netSay(m)};
+ const tm=setTimeout(()=>{if(!NET.role)fail('Could not connect. Some school, work and hotel networks block this. Try another network or a phone hotspot.')},20000);
+ p.on('open',()=>{if(NET.peer!==p||NET.host)return;const c=NET.host=p.connect(peerId(code),{reliable:true,serialization:'json'});
+  c.on('open',()=>{c.seen=Date.now();tx(c,{t:'hi',v:NV,hero:myHero()})});
+  c.on('data',d=>{if(NET.peer!==p||!d||typeof d!=='object')return;c.seen=Date.now();
+   if(d.t==='no')return fail(String(d.m).slice(0,120));
+   if(d.t==='lobby'&&!NET.role){clearTimeout(tm);Object.assign(NET,{role:'guest',busy:false,code,msg:''});S.players=1;S.edit=0;beep(660,.1);beep(880,.12,'square',.05,0,.1)}
+   if(NET.role==='guest')guestData(d)});
+  c.on('close',()=>fail('The host left, so the game ended.'));c.on('error',()=>fail('The connection was lost.'))});
+ p.on('error',e=>{if(!NET.role){NET.host=null;fail(NERR[e.type]||'Could not join. Please try again.')}});
+}
+function lobby(){for(const[i,c]of NET.conns.filter(c=>c.ready).entries()){c.seat=i+1;tx(c,{t:'lobby',you:i+1,heroes:NET.heroes})}netUI();if(scr.v==='build')renderPick()}
+function regroup(){NET.heroes=[myHero(),...NET.conns.filter(c=>c.ready).map(c=>c.hero)];lobby()}
+function dropGuest(c){
+ if(!NET.conns.includes(c))return;NET.conns=NET.conns.filter(x=>x!==c);try{c.close()}catch(e){}
+ if(NET.role!=='host')return;
+ if(G&&G.net&&c.P){G.ps=G.ps.filter(p=>p!==c.P);G.banner={text:`P${c.P.i+1} left`,t:100}}
+ regroup();
+}
+function hostData(c,d){
+ if(!d||typeof d!=='object'||!NET.conns.includes(c))return;c.seen=Date.now();
+ if(d.t==='hi'){if(d.v!==NV){tx(c,{t:'no',m:'Your games are different versions. Both of you should refresh the page.'});setTimeout(()=>dropGuest(c),500);return}
+  c.hero=cleanHero(d.hero);c.ready=true;regroup();beep(784,.1);beep(1047,.12,'square',.05,0,.1);if(G&&G.net&&scr.v==='play'){G.banner={text:'A friend joined! They play from the next world.',t:150};tx(c,{t:'wait',m:'A game is already running. You join when the next world starts.'})}}
+ if(d.t==='hero'&&c.ready){c.hero=cleanHero(d.hero);regroup()}
+ if(d.t==='me'&&c.P&&G&&d.g===G.gid){const a=d.s;if(!Array.isArray(a))return;const q=c.P.q;
+  q.push({x:num(a[0],-50,G.W*T+50),y:num(a[1],-400,MH+400),vx:num(a[2],-12,12),vy:num(a[3],-16,16),on:a[4]?1:0,face:a[5]<0?-1:1,A:a[6]?1:0,k:int(a[7],0,7),ep:int(a[8],0,1e9)});if(q.length>8)q.splice(0,q.length-4)}
+}
+/* the host applies one received step per tick; between a knock-back and the guest's answer it moves the hero itself */
+function remoteStep(P){
+ let s=null;while(P.q.length>4)s=P.q.shift();s=P.q.shift()||s;
+ if(s){P.K={L:s.k&1,R:s.k&2,J:s.k&4,A:s.A};if(s.ep>=P.ep){P.x=s.x;P.y=s.y;P.vx=s.vx;P.vy=s.vy;P.on=s.on;P.face=s.face;P.wait=0;return}}
+ if(P.wait>0){P.wait--;quiet=true;movePlayer(P,P.K);quiet=false}
+}
+function sendStart(n){
+ NET.gid=(NET.gid||0)+1;G.gid=NET.gid;const cs=NET.conns.filter(c=>c.ready);
+ cs.forEach((c,i)=>{c.P=G.ps[i+1];c.miss=null;tx(c,{t:'start',g:G.gid,n:G.n,you:i+1,heroes:NET.heroes,hp:G.hearts})});
+ G.sentC=new Set();G.sentU=new Set();G.sentQ=new Set();
+}
+function snapshot(){
+ const c=[],u=[],q=[];
+ G.coins.forEach((x,i)=>{if(x.got&&!G.sentC.has(i)){G.sentC.add(i);c.push(i)}});
+ G.pu.forEach((x,i)=>{if(x.got&&!G.sentU.has(i)){G.sentU.add(i);u.push(i)}});
+ G.cps.forEach((x,i)=>{if(x.on&&!G.sentQ.has(i)){G.sentQ.add(i);q.push(i)}});
+ const ev=G.ev.splice(0),B=G.boss,ban=G.banner&&G.banner!==G.sentB?G.banner:null;G.sentB=G.banner;
+ const s={t:'s',g:G.gid,st:G.state,h:G.hearts,sh:G.shake>1?Math.round(G.shake):0,bk:G.earn,
+  p:G.ps.map(p=>[p.i,r1(p.x),r1(p.y),r2(p.vx),r2(p.vy),p.on,p.face,p.atk,p.inv,p.fx.star,p.fx.wings,p.fx.speed,p.fx.x2,p.fx.shield,p.ep,p.tp?1:0]),
+  e:G.en.map(e=>[e.id,r1(e.x),r1(e.y),e.vx<0?-1:1,e.dead]),
+  b:[r1(B.x),r1(B.y),r2(B.vx),r2(B.vy),B.hp,B.inv,B.on,B.act,B.dead,B.shoot||0],
+  o:G.shots.map(s=>[s.k,r1(s.x),r1(s.y),r2(s.vx||0),r2(s.vy||0),r1(s.rot||0),s.life,s.o.i,r1(s.x2||0),r1(s.y2||0)]),
+  a:G.bshots.map(s=>[s.k,r1(s.x),r1(s.y),r2(s.vx||0),r2(s.vy||0),r2(s.rot||0),s.life,s.warn||0])};
+ if(B.dead)s.xc=G.coins.slice(G.base).map(k=>[Math.round(k.x),Math.round(k.y)]);
+ for(const con of NET.conns){if(!con.P)continue;
+  const m=con.miss,o={...s,c:m?[...m.c,...c]:c,u:m?[...m.u,...u]:u,q:m?[...m.q,...q]:q,v:ev,bn:ban?[ban.text,ban.t]:m&&m.bn||null};
+  const dc=con.dataChannel;if(dc&&dc.bufferedAmount>60000&&G.state==='play'){con.miss={c:o.c,u:o.u,q:o.q,bn:o.bn};continue}
+  con.miss=null;tx(con,o)}
+}
+function hostTick(before){
+ for(const P of G.ps){const b=before.get(P);if(!b||P.k===0)continue;
+  const tp=Math.abs(P.x-b.x)>.01||Math.abs(P.y-b.y)>.01,kick=P.vx!==b.vx||P.vy!==b.vy;
+  if(tp||kick){P.ep++;P.wait=90;P.tp=tp||(b.w>0&&P.tp)?1:0;P.q=P.q.filter(s=>s.ep>=P.ep)}}
+ if(++NET.tick%2===0||G.state!=='play')snapshot();
+}
+const waitText='The host is choosing what to do next.';
+function guestMenu(t,p){overlay(t,p,[['Change hero',()=>show('build')],['Leave room',()=>netStop()]])}
+function guestData(d){
+ if(d.t==='lobby'){NET.heroes=(Array.isArray(d.heroes)?d.heroes:[]).slice(0,MAXP).map(cleanHero);NET.me=int(d.you,0,MAXP-1);netUI();if(scr.v==='build')renderPick()}
+ if(d.t==='wait'){if(scr.v==='play'&&G){G.state='left';guestMenu('Hang on',waitText)}else if(d.m)netSay(String(d.m).slice(0,120))}
+ if(d.t==='start'){NET.msg='';NET.heroes=(Array.isArray(d.heroes)?d.heroes:[]).slice(0,MAXP).map(cleanHero);NET.me=int(d.you,0,NET.heroes.length-1);begin(int(d.n,0,TH.length-1),NET.heroes,NET.me,int(d.hp,1,40,3));G.gid=d.g;netUI()}
+ if(d.t==='s'&&G&&G.net&&d.g===G.gid&&G.state!=='left')applySnap(d);
+}
+function applySnap(d){
+ const A=x=>Array.isArray(x)?x:[],n=v=>num(v,-1e6,1e6);
+ const h=int(d.h,0,99);if(h!==G.hearts){G.hearts=h;hud()}
+ if(d.sh)G.shake=Math.max(G.shake,num(d.sh,0,20));
+ const bk=int(d.bk,0,1e6);if(bk>G.earn){S.bank+=bk-G.earn;G.earn=bk}
+ const seen=new Set();
+ for(const a of A(d.p)){const P=G.ps.find(p=>p.i===a[0]);if(!P)continue;seen.add(P);
+  P.atk=n(a[7]);P.inv=n(a[8]);['star','wings','speed','x2','shield'].forEach((k,i)=>P.fx[k]=n(a[9+i]));
+  if(P.k===0){const ep=n(a[14]);if(ep>P.ep){P.ep=ep;P.vx=n(a[3]);P.vy=n(a[4]);if(a[15]||Math.hypot(P.x-n(a[1]),P.y-n(a[2]))>160){P.x=n(a[1]);P.y=n(a[2])}}}
+  else{P.tx=n(a[1]);P.ty=n(a[2]);P.vx=n(a[3]);P.vy=n(a[4]);P.on=a[5]?1:0;P.face=a[6]<0?-1:1}}
+ if(d.p)G.ps=G.ps.filter(p=>p.k===0||seen.has(p));
+ const em=new Map(A(d.e).map(e=>[e[0],e]));
+ G.en=G.en.filter(e=>em.has(e.id));for(const e of G.en){const a=em.get(e.id);e.tx=n(a[1]);e.ty=n(a[2]);e.vx=Math.abs(e.vx)*(a[3]<0?-1:1);e.dead=n(a[4])}
+ const b=A(d.b),B=G.boss;if(b.length){B.tx=n(b[0]);B.ty=n(b[1]);[B.vx,B.vy,B.hp,B.inv,B.on,B.act]=b.slice(2,8).map(n);B.dead=n(b[8]);B.shoot=n(b[9])}
+ if(B.dead&&!G.gateOpen){for(let r=0;r<G.arena.top;r++)G.m[r][G.arena.gc]=0;G.gateOpen=1}
+ if(d.xc&&G.coins.length===G.base){for(const c of A(d.xc).slice(0,20))G.coins.push({x:n(c[0]),y:n(c[1]),got:0});hud()}
+ G.shots=A(d.o).slice(0,80).map(a=>({k:String(a[0]),x:n(a[1]),y:n(a[2]),vx:n(a[3]),vy:n(a[4]),rot:n(a[5]),life:n(a[6]),o:G.ps.find(p=>p.i===a[7]),x2:n(a[8]),y2:n(a[9])}));
+ G.bshots=A(d.a).slice(0,80).map(a=>({k:String(a[0]),x:n(a[1]),y:n(a[2]),vx:n(a[3]),vy:n(a[4]),rot:n(a[5]),life:n(a[6]),warn:n(a[7])}));
+ let got=0;for(const i of A(d.c)){const c=G.coins[i];if(c&&!c.got){c.got=1;got++}}if(got){G.got+=got;hud()}
+ for(const i of A(d.u))if(G.pu[i])G.pu[i].got=1;for(const i of A(d.q))if(G.cps[i])G.cps[i].on=1;
+ for(const v of A(d.v).slice(0,60)){if(v[0]==='b')beep(num(v[1],20,5000,440),num(v[2],.01,2,.1),['square','sawtooth','triangle','sine'].includes(v[3])?v[3]:'square',num(v[4],0,.1,.05),num(v[5],0,5000),num(v[6],0,3));
+  if(v[0]==='p')puff(n(v[1]),n(v[2]),String(v[3]),int(v[4],0,30),num(v[5],0,8))}
+ if(d.bn)G.banner={text:String(d.bn[0]).slice(0,60),t:num(d.bn[1],0,200)};
+ const st=d.st;if(st===G.state)return;
+ if(st==='play'){G.state='play';G.menu=0;$('#ov').hidden=true}
+ else if(st==='pause'){G.state='pause';overlay('Paused','The host paused the game.',[['Leave room',()=>netStop()]])}
+ else if(st==='over'){G.state='over';guestMenu('Out of hearts','So close! '+waitText)}
+ else if(st==='done')win();
+}
+/* a guest only moves its own hero; everything else glides towards what the host sent */
+function guestTick(){
+ const P=G.loc[0],K=G.menu?NOKEY:KS[0];if(P.y<MH+90)movePlayer(P,K);
+ const ease=(o,k=.35)=>{if(o.tx===undefined)return;if(Math.hypot(o.tx-o.x,o.ty-o.y)>180){o.x=o.tx;o.y=o.ty}else{o.x+=(o.tx-o.x)*k;o.y+=(o.ty-o.y)*k}};
+ for(const o of G.ps)if(o!==P)ease(o);
+ for(const e of G.en){e.t++;ease(e)}ease(G.boss);
+ for(const s of G.shots)if(s.k!=='zap'){s.x+=s.vx;s.y+=s.vy;s.life--}
+ for(const s of G.bshots)if(s.k!=='bolt'){s.x+=s.vx;s.y+=s.vy}
+ for(const o of G.ps)if(o.cfg.magnet)pull(o);
+ tx(NET.host,{t:'me',g:G.gid,s:[r2(P.x),r2(P.y),r2(P.vx),r2(P.vy),P.on,P.face,K.A?1:0,(K.L?1:0)|(K.R?2:0)|(K.J?4:0),P.ep]});
+}
+const NOKEY={L:0,R:0,J:0,A:0};
+setInterval(()=>{const now=Date.now();
+ if(NET.role==='host'){for(const c of[...NET.conns]){if(now-c.seen>20000)dropGuest(c);else if(c.ready)tx(c,{t:'hb'})}}
+ if(NET.role==='guest'&&NET.host){tx(NET.host,{t:'hb'});if(now-NET.host.seen>20000)netStop('The connection to the host was lost.')}
+},2000);
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&NET.role==='host'&&scr.v==='play')pause()});
+addEventListener('pagehide',()=>{if(NET.peer)try{NET.peer.destroy()}catch(e){}});
+$('#netHost').onclick=netHost;$('#netJoin').onclick=()=>netJoin($('#netIn').value);
+$('#netIn').onkeydown=e=>{if(e.key==='Enter')netJoin(e.target.value)};
+$('#netLeave').onclick=()=>netStop();
+$('#netCopy').onclick=async()=>{const u=location.href.split(/[?#]/)[0]+'?join='+NET.code;try{await navigator.clipboard.writeText(u);$('#netCopy').textContent='Link copied'}catch(e){netSay(u)}setTimeout(()=>$('#netCopy').textContent='Copy link',2000)};
 
 /* ---------- loop ---------- */
 let last=0,acc=0,fr=0;
@@ -986,7 +1218,14 @@ function frame(ts){
  else{acc=0;if(scr.v==='build')drawPreview(fr++)}
 }
 renderPick();wallet();
+{const j=new URLSearchParams(location.search).get('join');if(j){NET.open=true;S.players=1;S.edit=0;$('#netIn').value=j.slice(0,8);history.replaceState(null,'',location.pathname);renderPick();if(!(window.claude&&window.claude.use))netJoin(j)}}
 (async()=>{try{const use=window.claude&&window.claude.use;if(!use)return;const u=await use('user');if(u&&await u.isOwner()){OWNER=true;wallet();if(scr.v==='build')renderPick();if(scr.v==='shop')renderShop();if(scr.v==='levels')goLevels()}}catch(e){}})();
+/* owner link: ?owner=CODE unlocks everything in this browser. Only a hash of the code is kept here, never the code itself. */
+(async()=>{try{const u=new URLSearchParams(location.search).get('owner');if(u)history.replaceState(null,'',location.pathname);
+ const code=u||localStorage.getItem('hopheroesOwner');if(!code)return;
+ const d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('hopheroes-owner:'+code.trim().toUpperCase()));
+ if([...new Uint8Array(d)].map(b=>b.toString(16).padStart(2,'0')).join('')!=='e65279c8719fdedf326ddf4d9dc2961d0689391e62d17b18f262907f5ad04423')return;
+ localStorage.setItem('hopheroesOwner',code);OWNER=true;wallet();if(scr.v==='build')renderPick();if(scr.v==='shop')renderShop();if(scr.v==='levels')goLevels()}catch(e){}})();
 document.fonts&&document.fonts.ready.then(renderPick);
 (async()=>{try{const use=window.claude&&window.claude.use;if(!use)return;const d=await use('desktop');if(!d)return;
  if(d.app){const cv=document.createElement('canvas');cv.width=cv.height=256;const c=cv.getContext('2d');rr(c,0,0,256,256,56);c.fillStyle='#2f4bff';c.fill();
