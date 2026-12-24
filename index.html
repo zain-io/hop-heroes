@@ -384,20 +384,12 @@ function renderPick(){
  save();
  if(NET.role){const h=myHero(),j=JSON.stringify(h);if(j!==NET.last){NET.last=j;if(NET.role==='host')regroup();else{tx(NET.host,{t:'hero',hero:h});NET.heroes[NET.me]=h;netUI()}}}
 }
-/* secret: seven quick presses on Boo bring out Bob */
-let boos=0,booAt=0;
-$('#chars').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i,now=Date.now();
- boos=CHARS[i].id!=='ghost'?0:now-booAt<1500?boos+1:1;booAt=now;S.char=i;
- if(boos>=7&&!S.bob){S.bob=1;S.char=CHARS.length-1;[523,659,784,1047,1319].forEach((f,j)=>beep(f,.15,'square',.05,0,j*.09))}else beep(660,.08);renderPick()};
+$('#chars').onclick=e=>{const b=e.target.closest('button');if(b){S.char=+b.dataset.i;renderPick();beep(660,.08)}};
 $('#colors').onclick=e=>{const b=e.target.closest('button');if(b){S.color=+b.dataset.i;renderPick();beep(520,.06)}};
 $('#hats').onclick=e=>{const b=e.target.closest('button');if(b){S.hat=+b.dataset.i;renderPick();beep(780,.06)}};
 $('#mode').onclick=e=>{const b=e.target.closest('button');if(b){const m=+b.dataset.m;if(m!==3&&NET.role)netStop();NET.open=m===3;S.players=m===2?2:1;if(S.players===1)S.edit=0;if(!NET.role)NET.msg='';renderPick();beep(600,.08)}};
 $('#who').onclick=e=>{const b=e.target.closest('button');if(b){S.edit=+b.dataset.e;renderPick();beep(700,.08)}};
-/* secret: seven quick presses on the Ice bow bring out the golden bow and make every weapon one shot */
-let bows=0,bowAt=0;
-$('#weaps').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i,now=Date.now();
- bows=i!==10?0:now-bowAt<1500?bows+1:1;bowAt=now;S.weap=i;
- if(bows>=7&&!S.gold){S.gold=1;S.weap=14;[659,784,988,1319,1568].forEach((f,j)=>beep(f,.15,'square',.05,0,j*.09))}else beep(300,.12,'sawtooth',.04,900);renderPick()};
+$('#weaps').onclick=e=>{const b=e.target.closest('button');if(b){S.weap=+b.dataset.i;renderPick();beep(300,.12,'sawtooth',.04,900)}};
 $('#pets').onclick=e=>{const b=e.target.closest('button');if(b){S.pet=+b.dataset.i;renderPick();beep(880,.08)}};
 const pick=(n,pre)=>{const ok=[...Array(n).keys()].filter(i=>has(pre+i));return ok[Math.floor(Math.random()*ok.length)]};
 $('#rand').onclick=()=>{S.weap=pick(WEAPONS.length,'wp');S.char=Math.floor(Math.random()*(CHARS.length-(S.bob?0:1)));S.color=pick(COLORS.length,'col');S.hat=pick(HATS.length,'hat');renderPick();beep(500,.1,'square',.05,900)};
@@ -1484,9 +1476,17 @@ renderPick();wallet();
 /* typing 67 also unlocks everything in this browser, except while typing in a box such as the room code */
 {const unlock=()=>{OWNER=true;wallet();if(scr.v==='build')renderPick();if(scr.v==='shop')renderShop();if(scr.v==='levels')goLevels()};
 let last='';addEventListener('keydown',e=>{if(e.repeat||e.target.closest&&e.target.closest('input'))return;last=(last+e.key).slice(-2);if(last!=='67'||OWNER)return;try{localStorage.setItem('hopheroes67','1')}catch(_){}[523,784,1047].forEach((f,i)=>beep(f,.15,'square',.05,0,i*.09));unlock()});
-/* for phones: seven quick taps on the game's title */
-{const h=$('header h1');h.style.cssText='touch-action:manipulation;user-select:none;-webkit-user-select:none';let n=0,at=0;
-h.addEventListener('click',()=>{const now=Date.now();n=now-at<1500?n+1:1;at=now;if(n<7||OWNER)return;try{localStorage.setItem('hopheroes67','1')}catch(_){}[523,784,1047].forEach((f,i)=>beep(f,.15,'square',.05,0,i*.09));unlock()})}
+/* secrets on the game's title: tap it 5 times for the golden bow, 6 for Bob, 7 to become the owner.
+ The taps are counted once you stop, so going for 7 does not set off the others. */
+{const h=$('header h1');h.style.cssText='touch-action:manipulation;user-select:none;-webkit-user-select:none';let n=0,wait=0;
+const tune=f=>f.forEach((x,i)=>beep(x,.15,'square',.05,0,i*.09));
+const done=()=>{const c=n;n=0;
+ if(c===5&&!S.gold){S.gold=1;S.weap=14;tune([659,784,988,1319,1568])}
+ else if(c===6&&!S.bob){S.bob=1;S.char=CHARS.length-1;tune([523,659,784,1047,1319])}
+ else if(c>=7&&!OWNER){try{localStorage.setItem('hopheroes67','1')}catch(_){}tune([523,784,1047]);return unlock()}
+ else return;
+ save();if(scr.v==='build')renderPick()};
+h.addEventListener('click',()=>{n++;beep(300+n*60,.04);clearTimeout(wait);wait=setTimeout(done,900)})}
 try{if(localStorage.getItem('hopheroes67'))unlock()}catch(e){}}
 document.fonts&&document.fonts.ready.then(renderPick);
 (async()=>{try{const use=window.claude&&window.claude.use;if(!use)return;const d=await use('desktop');if(!d)return;
