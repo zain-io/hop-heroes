@@ -1052,7 +1052,7 @@ function netUI(){
  $('#netHost').disabled=$('#netJoin').disabled=NET.busy;$('#netMsg').textContent=NET.msg;$('#netMsg').hidden=!NET.msg;
  if(NET.role){$('#netCode').textContent=NET.code;$('#netCopy').hidden=NET.role!=='host';
   $('#netWho').textContent=NET.heroes.map((h,i)=>`P${i+1} ${CHARS[h.char].name}${i===NET.me?' (you)':''}`).join(', ');
-  $('#netHint').textContent=NET.role==='host'?(NET.heroes.length<2?'Send the link or the code to your friends. Keep this game open on your screen while they join.':'Everyone is ready. Choose a level to start.'):'You are in! The host picks the world, and it starts for everyone.'+(NET.host&&NET.host.relay?' Your network blocks direct play, so you are connected through a relay. Friends may look a little jumpy.':'')}
+  $('#netHint').textContent=NET.role==='host'?(NET.heroes.length<2?'Send the link or the code to your friends. Keep this game open on your screen while they join.':'Everyone is ready. Choose a level to start.')+(NET.relay&&NET.relay.up?' Backup relay: ready.':' Backup relay: not connected.'):'You are in! The host picks the world, and it starts for everyone.'+(NET.host&&NET.host.relay?' Your network blocks direct play, so you are connected through a relay. Friends may look a little jumpy.':'')}
  $('#toLevels').hidden=NET.role==='guest';
 }
 const netSay=m=>{NET.msg=m;netUI()};
@@ -1116,7 +1116,7 @@ async function relayHost(code){
 /* guest side */
 async function relayJoin(code,alive,accept){
  try{const room=await relayRoom(code);if(!alive())return null;const id=hex(8);let hi=0;
-  const cl=relayClient(room,'/g/'+id,d=>{if(!d||typeof d!=='object')return;if(d.t==='bye'){L.open=false;L.emit('close');return}accept(L,d)},()=>hello());
+  const cl=relayClient(room,'/g/'+id,d=>{if(!d||typeof d!=='object')return;if(d.t==='bye'){L.open=false;L.emit('close');return}accept(L,d)},()=>{L.reached=true;hello()});
   const L=relayLink(o=>cl.send('/h',{f:id,d:o}),()=>{clearInterval(hi);cl.stop()});L.load=()=>cl.load;
   const hello=()=>{if(L.open&&!L.joined)L.send({t:'hi',v:NV,hero:myHero()})};hi=setInterval(hello,2500);
   return L}catch(e){return null}
@@ -1161,7 +1161,7 @@ async function netJoin(raw){
    if(NET.role==='guest'&&NET.host===L)guestData(d)}).then(L=>{rl=L;if(!L)return;if(NET.peer!==p||(NET.role&&NET.host!==L))L.close();else L.on('close',()=>{if(NET.host===L)fail('The host left, so the game ended.')})})};
  const joined=()=>{clearTimeout(tm);clearTimeout(rs);Object.assign(NET,{role:'guest',busy:false,code,msg:''});S.players=1;S.edit=0;if(rl&&NET.host!==rl)rl.close();beep(660,.1);beep(880,.12,'square',.05,0,.1)};
  const rs=setTimeout(relay,4000);
- const giveUp=m=>{relay();clearTimeout(tm);tm=setTimeout(()=>{if(!NET.role)fail(m)},Math.max(0,rt+15000-Date.now()))};
+ const giveUp=m=>{relay();clearTimeout(tm);tm=setTimeout(()=>{if(!NET.role)fail(m+(rl&&rl.reached?' (Code R2: the relay worked, but your friend did not answer on it. Ask them to refresh.)':' (Code R1: could not reach the backup relay.)'))},Math.max(0,rt+15000-Date.now()))};
  const fail=m=>{if(NET.peer!==p)return;clearTimeout(rs);if(!NET.role&&rl)rl.close();if(NET.role)return netStop(m);clearTimeout(tm);NET.peer=null;NET.host=null;NET.busy=false;try{p.destroy()}catch(e){}netSay(m)};
  /* try three times: a friend's phone or tab may have been asleep, and some routers need a second go */
  const again=(why,wait)=>{if(NET.peer!==p||NET.role)return;clearTimeout(tm);const o=NET.host;NET.host=null;if(o)try{o.close()}catch(e){}
@@ -1289,7 +1289,7 @@ function guestTick(){
  G.out=G.out||[];G.out.push(me);if(G.out.length>=6)tx(NET.host,{t:'me',g:G.gid,b:G.out.splice(0)});
 }
 const NOKEY={L:0,R:0,J:0,A:0};
-setInterval(()=>{const now=Date.now();
+setInterval(()=>{const now=Date.now();if(NET.role==='host'){const u=!!(NET.relay&&NET.relay.up);if(u!==NET.relayUp){NET.relayUp=u;netUI()}}
  if(NET.role==='host'){for(const c of[...NET.conns]){if(now-c.seen>(c.relay?10000:20000))dropGuest(c);else if(c.ready)tx(c,{t:'hb'})}}
  if(NET.role==='guest'&&NET.host){tx(NET.host,{t:'hb'});if(now-NET.host.seen>(NET.host.relay?10000:20000))netStop('The connection to the host was lost.')}
 },2000);
