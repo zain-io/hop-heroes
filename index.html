@@ -1034,7 +1034,7 @@ $('#touch').querySelectorAll('button').forEach(b=>{const k=b.dataset.k,K=KS[0];
  One player hosts and is the referee: enemies, bosses, coins, hits and hearts run on the host.
  Every player moves their own hero on their own computer, so jumping never feels laggy.
  NET.role: '' offline, 'host' or 'guest'. Heroes are kept in seat order, the host first. */
-const NV=1,MAXP=4,PCOL=['#ffd23f','#4cf2ff','#ff8fc2','#8dff8a'];
+const NV=2,MAXP=4,PCOL=['#ffd23f','#4cf2ff','#ff8fc2','#8dff8a'];
 const PAGES='https://zain-io.github.io/hop-heroes/';
 const NET={role:'',open:false,code:'',peer:null,conns:[],host:null,me:0,heroes:[],seats:[],msg:'',busy:false,tick:0,mv:0};
 const num=(v,a,b,d=0)=>typeof v==='number'&&isFinite(v)?Math.max(a,Math.min(b,v)):d;
@@ -1052,7 +1052,7 @@ function netUI(){
  $('#netHost').disabled=$('#netJoin').disabled=NET.busy;$('#netMsg').textContent=NET.msg;$('#netMsg').hidden=!NET.msg;
  if(NET.role){$('#netCode').textContent=NET.code;$('#netCopy').hidden=NET.role!=='host';
   $('#netWho').textContent=NET.heroes.map((h,i)=>`P${i+1} ${CHARS[h.char].name}${i===NET.me?' (you)':''}`).join(', ');
-  $('#netHint').textContent=NET.role==='host'?(NET.heroes.length<2?'Send the link or the code to your friends. Keep this game open on your screen while they join.':'Everyone is ready. Choose a level to start.'):'You are in! The host picks the world, and it starts for everyone.'}
+  $('#netHint').textContent=NET.role==='host'?(NET.heroes.length<2?'Send the link or the code to your friends. Keep this game open on your screen while they join.':'Everyone is ready. Choose a level to start.'):'You are in! The host picks the world, and it starts for everyone.'+(NET.host&&NET.host.relay?' Your network blocks direct play, so you are connected through a relay. Friends may look a little jumpy.':'')}
  $('#toLevels').hidden=NET.role==='guest';
 }
 const netSay=m=>{NET.msg=m;netUI()};
@@ -1069,9 +1069,63 @@ async function iceServers(){
 const mkPeer=(id,ice)=>new window.Peer(id,Object.assign({debug:0,config:{iceServers:ice}},window.HOP_PEER||{}));
 const NERR={'peer-unavailable':'No room with that code. Check the code, and that your friend still has the game open.','network':'Could not reach the room service. Check your internet and try again.','server-error':'The room service is having trouble. Try again in a minute.','socket-error':'Could not reach the room service. Check your internet and try again.','browser-incompatible':'This browser cannot play online. Try Chrome, Edge, Firefox or Safari.'};
 
+/* ---------- relay ----------
+ When a network stops browsers from talking directly, messages go through a free public MQTT broker instead.
+ Everything is encrypted with a key made from the room code, so the broker and its other users only see scrambled data.
+ A relay link looks like a PeerJS connection: open, send, close and on. */
+const MQTT=window.HOP_MQTT||'wss://broker.emqx.io:8084/mqtt';
+const hex=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(b=>b.toString(16).padStart(2,'0')).join('');
+async function relayRoom(code){
+ const te=new TextEncoder(),base=await crypto.subtle.importKey('raw',te.encode(code),'PBKDF2',false,['deriveBits']);
+ const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:te.encode('hopheroes-relay-1'),iterations:100000},base,512));
+ return{topic:'hopheroes/'+[...bits.slice(0,16)].map(b=>b.toString(16).padStart(2,'0')).join(''),key:await crypto.subtle.importKey('raw',bits.slice(32),'AES-GCM',false,['encrypt','decrypt'])};
+}
+function relayClient(room,sub,onMsg,onUp){
+ const te=new TextEncoder(),td=new TextDecoder();let ws=null,up=false,dead=false,out=Promise.resolve(),inp=Promise.resolve(),buf=new Uint8Array(0);
+ const str=s=>{const b=te.encode(s);return[b.length>>8,b.length&255,...b]};
+ const pkt=(h,...parts)=>{let n=parts.reduce((a,p)=>a+p.length,0);const len=[];do{let d=n%128;n=n>>7;len.push(n?d|128:d)}while(n);
+  const u=new Uint8Array(1+len.length+parts.reduce((a,p)=>a+p.length,0));u[0]=h;u.set(len,1);let o=1+len.length;for(const p of parts){u.set(p,o);o+=p.length}return u};
+ const got=async b=>{try{const d=await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},room.key,b.slice(12));onMsg(JSON.parse(td.decode(d)))}catch(e){}};
+ const read=()=>{for(;;){let n=0,m=1,i=1;for(;;i++){if(i>=buf.length)return;n+=(buf[i]&127)*m;m*=128;if(!(buf[i]&128))break;if(i>4)return ws.close()}
+  const s=i+1,e=s+n;if(buf.length<e)return;const type=buf[0]>>4,body=buf.slice(s,e);buf=buf.slice(e);
+  if(type===2){if(body[1])return ws.close();ws.send(pkt(0x82,[0,1],str(room.topic+sub),[0]))}
+  if(type===9&&!up){up=true;onUp&&onUp()}
+  if(type===3){const b=body.slice(2+(body[0]<<8|body[1]));inp=inp.then(()=>got(b))}}};
+ const dial=()=>{if(dead)return;buf=new Uint8Array(0);const w=ws=new WebSocket(MQTT,'mqtt');w.binaryType='arraybuffer';
+  w.onopen=()=>w.send(pkt(0x10,str('MQTT'),[4,2,0,60],str('hh'+hex(8))));
+  w.onmessage=e=>{if(ws!==w)return;const a=new Uint8Array(e.data),b=new Uint8Array(buf.length+a.length);b.set(buf);b.set(a,buf.length);buf=b;read()};
+  w.onclose=()=>{if(ws!==w)return;up=false;setTimeout(dial,2000)};w.onerror=()=>{}};
+ const ping=setInterval(()=>{if(up)ws.send(new Uint8Array([0xC0,0]))},25000);dial();
+ return{get up(){return up},get load(){return ws?ws.bufferedAmount:0},
+  send(to,o){out=out.then(async()=>{if(!up||ws.readyState!==1)return;const iv=crypto.getRandomValues(new Uint8Array(12)),d=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},room.key,te.encode(JSON.stringify(o))));if(up&&ws.readyState===1)ws.send(pkt(0x30,str(room.topic+to),iv,d))}).catch(()=>{})},
+  stop(){out.then(()=>{dead=true;clearInterval(ping);const w=ws;ws=null;up=false;if(w)try{w.close()}catch(e){}})}};
+}
+function relayLink(send,bye){
+ const h={},L={relay:true,open:true,dataChannel:{get bufferedAmount(){return L.load?L.load():0}},on(k,f){h[k]=f},emit(k,v){if(h[k])h[k](v)},send:o=>send(o),
+  close(){if(!L.open)return;send({t:'bye'});L.open=false;bye&&bye()}};
+ return L;
+}
+/* host side: one client listens for everybody, and each guest id gets its own link */
+async function relayHost(code){
+ try{const room=await relayRoom(code);if(NET.role!=='host'||NET.code!==code)return;const links=new Map();
+  const cl=NET.relay=relayClient(room,'/h',m=>{
+   if(!m||typeof m.f!=='string'||!/^[0-9a-f]{16}$/.test(m.f)||!m.d||typeof m.d!=='object')return;let l=links.get(m.f);
+   if(!l){if(m.d.t!=='hi'||links.size>=8)return;l=relayLink(o=>cl.send('/g/'+m.f,o),()=>links.delete(m.f));l.load=()=>cl.load;links.set(m.f,l);guestLink(l)}
+   if(m.d.t==='bye'){l.open=false;links.delete(m.f);l.emit('close')}else l.emit('data',m.d)})}catch(e){}
+}
+/* guest side */
+async function relayJoin(code,alive,accept){
+ try{const room=await relayRoom(code);if(!alive())return null;const id=hex(8);let hi=0;
+  const cl=relayClient(room,'/g/'+id,d=>{if(!d||typeof d!=='object')return;if(d.t==='bye'){L.open=false;L.emit('close');return}accept(L,d)},()=>hello());
+  const L=relayLink(o=>cl.send('/h',{f:id,d:o}),()=>{clearInterval(hi);cl.stop()});L.load=()=>cl.load;
+  const hello=()=>{if(L.open&&!L.joined)L.send({t:'hi',v:NV,hero:myHero()})};hi=setInterval(hello,2500);
+  return L}catch(e){return null}
+}
+
 function netStop(msg=''){
- const p=NET.peer,was=NET.role,wasPlay=scr.v==='play'&&G&&G.net;
- Object.assign(NET,{role:'',peer:null,conns:[],host:null,me:0,heroes:[],busy:false,code:''});
+ const p=NET.peer,rl=NET.relay,hl=NET.host,cs=NET.conns,was=NET.role,wasPlay=scr.v==='play'&&G&&G.net;
+ Object.assign(NET,{role:'',peer:null,conns:[],host:null,me:0,heroes:[],busy:false,code:'',relay:null});
+ for(const c of[hl,...cs])if(c&&c.relay)c.close();if(rl)rl.stop();
  if(p)try{p.destroy()}catch(e){}
  $('#toLevels').hidden=false;
  if(was&&wasPlay){G.state='left';if(msg)overlay('Game ended',msg,[['OK',()=>show('build')]]);else show('build')}
@@ -1082,11 +1136,15 @@ async function netHost(){
  try{await loadPeer()}catch(e){NET.busy=false;return netSay('Online play could not load. Check your internet and try again.')}
  const ice=await iceServers();if(!NET.busy)return;
  const code=newCode(),p=NET.peer=mkPeer(peerId(code),ice);
- p.on('open',()=>{if(NET.peer!==p||NET.role)return;Object.assign(NET,{role:'host',busy:false,code,me:0,heroes:[myHero()],conns:[]});S.players=1;S.edit=0;netSay('');renderPick();beep(660,.1);beep(880,.12,'square',.05,0,.1)});
- p.on('connection',c=>{c.on('open',()=>{c.seen=Date.now();if(NET.conns.length>=MAXP-1){tx(c,{t:'no',m:'That room is full.'});setTimeout(()=>c.close(),500);return}NET.conns.push(c)});
-  c.on('data',d=>hostData(c,d));c.on('close',()=>dropGuest(c));c.on('error',()=>dropGuest(c))});
+ p.on('open',()=>{if(NET.peer!==p||NET.role)return;Object.assign(NET,{role:'host',busy:false,code,me:0,heroes:[myHero()],conns:[]});S.players=1;S.edit=0;netSay('');renderPick();relayHost(code);beep(660,.1);beep(880,.12,'square',.05,0,.1)});
+ p.on('connection',c=>c.on('open',()=>guestLink(c)));
  p.on('disconnected',()=>{if(NET.peer===p&&!p.destroyed)setTimeout(()=>{if(NET.peer===p&&p.disconnected&&!p.destroyed)try{p.reconnect()}catch(e){}},2000)});
  p.on('error',e=>{if(NET.peer!==p||NET.role)return;p.destroy();NET.peer=null;NET.busy=false;netSay(NERR[e.type]||'Could not make a room. Please try again.')});
+}
+function guestLink(c){
+ c.seen=Date.now();if(NET.role!=='host')return;
+ if(NET.conns.length>=MAXP-1){tx(c,{t:'no',m:'That room is full.'});setTimeout(()=>c.close(),500);return}
+ NET.conns.push(c);c.on('data',d=>hostData(c,d));c.on('close',()=>dropGuest(c));c.on('error',()=>dropGuest(c));
 }
 async function netJoin(raw){
  const code=String(raw||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
@@ -1094,11 +1152,20 @@ async function netJoin(raw){
  NET.busy=true;netSay('Joining...');
  try{await loadPeer()}catch(e){NET.busy=false;return netSay('Online play could not load. Check your internet and try again.')}
  const ice=await iceServers();if(!NET.busy)return;
- const p=NET.peer=mkPeer(undefined,ice);let tries=0,tm=0,answered=false;
- const fail=m=>{if(NET.peer!==p)return;if(NET.role)return netStop(m);clearTimeout(tm);NET.peer=null;NET.host=null;NET.busy=false;try{p.destroy()}catch(e){}netSay(m)};
+ const p=NET.peer=mkPeer(undefined,ice);let tries=0,tm=0,answered=false,rl=null,rt=0;
+ /* the relay starts a few seconds in, next to the direct tries; whichever reaches the host first is used */
+ const relay=()=>{if(rt||NET.peer!==p||NET.role)return;rt=Date.now();relayJoin(code,()=>NET.peer===p&&!NET.role,(L,d)=>{
+   if(NET.peer!==p)return;L.seen=Date.now();
+   if(d.t==='no'&&!NET.role)return fail(String(d.m).slice(0,120));
+   if(d.t==='lobby'&&!NET.role){L.joined=true;const o=NET.host;NET.host=L;if(o)try{o.close()}catch(e){}joined()}
+   if(NET.role==='guest'&&NET.host===L)guestData(d)}).then(L=>{rl=L;if(!L)return;if(NET.peer!==p||(NET.role&&NET.host!==L))L.close();else L.on('close',()=>{if(NET.host===L)fail('The host left, so the game ended.')})})};
+ const joined=()=>{clearTimeout(tm);clearTimeout(rs);Object.assign(NET,{role:'guest',busy:false,code,msg:''});S.players=1;S.edit=0;if(rl&&NET.host!==rl)rl.close();beep(660,.1);beep(880,.12,'square',.05,0,.1)};
+ const rs=setTimeout(relay,4000);
+ const giveUp=m=>{relay();clearTimeout(tm);tm=setTimeout(()=>{if(!NET.role)fail(m)},Math.max(0,rt+15000-Date.now()))};
+ const fail=m=>{if(NET.peer!==p)return;clearTimeout(rs);if(!NET.role&&rl)rl.close();if(NET.role)return netStop(m);clearTimeout(tm);NET.peer=null;NET.host=null;NET.busy=false;try{p.destroy()}catch(e){}netSay(m)};
  /* try three times: a friend's phone or tab may have been asleep, and some routers need a second go */
  const again=(why,wait)=>{if(NET.peer!==p||NET.role)return;clearTimeout(tm);const o=NET.host;NET.host=null;if(o)try{o.close()}catch(e){}
-  if(tries>=3)return fail(why);netSay(`Still trying to join (try ${tries+1} of 3)...`);tm=setTimeout(dial,wait)};
+  if(tries>=3)return giveUp(why);netSay(`Still trying to join (try ${tries+1} of 3)...`);tm=setTimeout(dial,wait)};
  const stuck=()=>answered?'We found your friend, but a network is blocking the connection between you. Have one of you switch to a phone hotspot, then try again.':"Your friend's game is not answering. Ask them to keep the game open on their screen, then try again.";
  const dial=()=>{
   if(NET.peer!==p||NET.role)return;tries++;
@@ -1109,13 +1176,13 @@ async function netJoin(raw){
   c.on('open',()=>{if(NET.host!==c)return;c.seen=Date.now();tx(c,{t:'hi',v:NV,hero:myHero()})});
   c.on('data',d=>{if(NET.peer!==p||NET.host!==c||!d||typeof d!=='object')return;c.seen=Date.now();
    if(d.t==='no')return fail(String(d.m).slice(0,120));
-   if(d.t==='lobby'&&!NET.role){clearTimeout(tm);Object.assign(NET,{role:'guest',busy:false,code,msg:''});S.players=1;S.edit=0;beep(660,.1);beep(880,.12,'square',.05,0,.1)}
+   if(d.t==='lobby'&&!NET.role)joined();
    if(NET.role==='guest')guestData(d)});
   const lost=m=>{if(NET.host!==c)return;if(NET.role)return fail(m);saw();again(stuck(),1000)};
   c.on('close',()=>lost('The host left, so the game ended.'));c.on('error',()=>lost('The connection was lost.'))};
- tm=setTimeout(()=>fail(NERR.network),20000);
+ tm=setTimeout(()=>giveUp(NERR.network),8000);
  p.on('open',()=>{if(!tries){clearTimeout(tm);dial()}});
- p.on('error',e=>{if(NET.role)return;if(e.type==='peer-unavailable'){if(tries>1)tries=3;again(NERR[e.type],1000)}else if(e.type!=='webrtc')fail(NERR[e.type]||'Could not join. Please try again.')});
+ p.on('error',e=>{if(NET.role)return;if(e.type==='peer-unavailable'){if(tries>1)tries=3;again(NERR[e.type],1000)}else if(e.type!=='webrtc')giveUp(NERR[e.type]||'Could not join. Please try again.')});
 }
 function lobby(){for(const[i,c]of NET.conns.filter(c=>c.ready).entries()){c.seat=i+1;tx(c,{t:'lobby',you:i+1,heroes:NET.heroes})}netUI();if(scr.v==='build')renderPick()}
 function regroup(){NET.heroes=[myHero(),...NET.conns.filter(c=>c.ready).map(c=>c.hero)];lobby()}
@@ -1128,28 +1195,29 @@ function dropGuest(c){
 function hostData(c,d){
  if(!d||typeof d!=='object'||!NET.conns.includes(c))return;c.seen=Date.now();
  if(d.t==='hi'){if(d.v!==NV){tx(c,{t:'no',m:'Your games are different versions. Both of you should refresh the page.'});setTimeout(()=>dropGuest(c),500);return}
-  c.hero=cleanHero(d.hero);c.ready=true;regroup();beep(784,.1);beep(1047,.12,'square',.05,0,.1);if(G&&G.net&&scr.v==='play'){G.banner={text:'A friend joined! They play from the next world.',t:150};tx(c,{t:'wait',m:'A game is already running. You join when the next world starts.'})}}
+  const again=c.ready;c.hero=cleanHero(d.hero);c.ready=true;regroup();if(again)return;beep(784,.1);beep(1047,.12,'square',.05,0,.1);if(G&&G.net&&scr.v==='play'){G.banner={text:'A friend joined! They play from the next world.',t:150};tx(c,{t:'wait',m:'A game is already running. You join when the next world starts.'})}}
  if(d.t==='hero'&&c.ready){c.hero=cleanHero(d.hero);regroup()}
- if(d.t==='me'&&c.P&&G&&d.g===G.gid){const a=d.s;if(!Array.isArray(a))return;const q=c.P.q;
-  q.push({x:num(a[0],-50,G.W*T+50),y:num(a[1],-400,MH+400),vx:num(a[2],-12,12),vy:num(a[3],-16,16),on:a[4]?1:0,face:a[5]<0?-1:1,A:a[6]?1:0,k:int(a[7],0,7),ep:int(a[8],0,1e9)});if(q.length>8)q.splice(0,q.length-4)}
+ if(d.t==='re'&&c.P&&G&&G.net&&G.state!=='left'&&G.ps.includes(c.P)){tx(c,{t:'start',g:G.gid,n:G.n,you:c.P.i,heroes:G.cfgs,hp:G.maxH});c.miss=null;c.full=1}
+ if(d.t==='me'&&c.P&&G&&d.g===G.gid)for(const a of(Array.isArray(d.b)?d.b.slice(0,12):[d.s])){if(!Array.isArray(a))return;const q=c.P.q,lim=c.P.lim=c.relay?16:4;
+  q.push({x:num(a[0],-50,G.W*T+50),y:num(a[1],-400,MH+400),vx:num(a[2],-12,12),vy:num(a[3],-16,16),on:a[4]?1:0,face:a[5]<0?-1:1,A:a[6]?1:0,k:int(a[7],0,7),ep:int(a[8],0,1e9)});if(q.length>lim*2)q.splice(0,q.length-lim)}
 }
 /* the host applies one received step per tick; between a knock-back and the guest's answer it moves the hero itself */
 function remoteStep(P){
- let s=null;while(P.q.length>4)s=P.q.shift();s=P.q.shift()||s;
+ let s=null;while(P.q.length>(P.lim||4))s=P.q.shift();s=P.q.shift()||s;
  if(s){P.K={L:s.k&1,R:s.k&2,J:s.k&4,A:s.A};if(s.ep>=P.ep){P.x=s.x;P.y=s.y;P.vx=s.vx;P.vy=s.vy;P.on=s.on;P.face=s.face;P.wait=0;return}}
  if(P.wait>0){P.wait--;quiet=true;movePlayer(P,P.K);quiet=false}
 }
 function sendStart(n){
  NET.gid=(NET.gid||0)+1;G.gid=NET.gid;const cs=NET.conns.filter(c=>c.ready);
  cs.forEach((c,i)=>{c.P=G.ps[i+1];c.miss=null;tx(c,{t:'start',g:G.gid,n:G.n,you:i+1,heroes:NET.heroes,hp:G.hearts})});
- G.sentC=new Set();G.sentU=new Set();G.sentQ=new Set();
+ G.cfgs=NET.heroes.slice();G.sentC=new Set();G.sentU=new Set();G.sentQ=new Set();
 }
 function snapshot(){
  const c=[],u=[],q=[];
  G.coins.forEach((x,i)=>{if(x.got&&!G.sentC.has(i)){G.sentC.add(i);c.push(i)}});
  G.pu.forEach((x,i)=>{if(x.got&&!G.sentU.has(i)){G.sentU.add(i);u.push(i)}});
  G.cps.forEach((x,i)=>{if(x.on&&!G.sentQ.has(i)){G.sentQ.add(i);q.push(i)}});
- const ev=G.ev.splice(0),B=G.boss,ban=G.banner&&G.banner!==G.sentB?G.banner:null;G.sentB=G.banner;
+ const sn=NET.sn=(NET.sn||0)+1;const ev=G.ev.splice(0),B=G.boss,ban=G.banner&&G.banner!==G.sentB?G.banner:null;G.sentB=G.banner;
  const s={t:'s',g:G.gid,st:G.state,h:G.hearts,sh:G.shake>1?Math.round(G.shake):0,bk:G.earn,
   p:G.ps.map(p=>[p.i,r1(p.x),r1(p.y),r2(p.vx),r2(p.vy),p.on,p.face,p.atk,p.inv,p.fx.star,p.fx.wings,p.fx.speed,p.fx.x2,p.fx.shield,p.ep,p.tp?1:0]),
   e:G.en.map(e=>[e.id,r1(e.x),r1(e.y),e.vx<0?-1:1,e.dead]),
@@ -1158,8 +1226,9 @@ function snapshot(){
   a:G.bshots.map(s=>[s.k,r1(s.x),r1(s.y),r2(s.vx||0),r2(s.vy||0),r2(s.rot||0),s.life,s.warn||0])};
  if(B.dead)s.xc=G.coins.slice(G.base).map(k=>[Math.round(k.x),Math.round(k.y)]);
  for(const con of NET.conns){if(!con.P)continue;
-  const m=con.miss,o={...s,c:m?[...m.c,...c]:c,u:m?[...m.u,...u]:u,q:m?[...m.q,...q]:q,v:ev,bn:ban?[ban.text,ban.t]:m&&m.bn||null};
-  const dc=con.dataChannel;if(dc&&dc.bufferedAmount>60000&&G.state==='play'){con.miss={c:o.c,u:o.u,q:o.q,bn:o.bn};continue}
+  const m=con.miss,o={...s,c:m?[...m.c,...c]:c,u:m?[...m.u,...u]:u,q:m?[...m.q,...q]:q,v:m?[...m.v,...ev].slice(-60):ev,bn:ban?[ban.text,ban.t]:m&&m.bn||null};
+  const dc=con.dataChannel;if(G.state==='play'&&(dc&&dc.bufferedAmount>60000||con.relay&&sn%3)){con.miss={c:o.c,u:o.u,q:o.q,v:o.v,bn:o.bn};continue}
+  if(con.relay&&(sn%30===0||con.full||G.state!=='play')){con.full=0;o.c=[...G.sentC];o.u=[...G.sentU];o.q=[...G.sentQ]}
   con.miss=null;tx(con,o)}
 }
 function hostTick(before){
@@ -1174,6 +1243,7 @@ function guestData(d){
  if(d.t==='lobby'){NET.heroes=(Array.isArray(d.heroes)?d.heroes:[]).slice(0,MAXP).map(cleanHero);NET.me=int(d.you,0,MAXP-1);netUI();if(scr.v==='build')renderPick()}
  if(d.t==='wait'){if(scr.v==='play'&&G){G.state='left';guestMenu('Hang on',waitText)}else if(d.m)netSay(String(d.m).slice(0,120))}
  if(d.t==='start'){NET.msg='';NET.heroes=(Array.isArray(d.heroes)?d.heroes:[]).slice(0,MAXP).map(cleanHero);NET.me=int(d.you,0,NET.heroes.length-1);begin(int(d.n,0,TH.length-1),NET.heroes,NET.me,int(d.hp,1,40,3));G.gid=d.g;netUI()}
+ if(d.t==='s'&&NET.host.relay&&(!G||!G.net||d.g!==G.gid)){const now=Date.now();if(now-(NET.re||0)>1000){NET.re=now;tx(NET.host,{t:'re'})}return}
  if(d.t==='s'&&G&&G.net&&d.g===G.gid&&G.state!=='left')applySnap(d);
 }
 function applySnap(d){
@@ -1208,18 +1278,20 @@ function applySnap(d){
 /* a guest only moves its own hero; everything else glides towards what the host sent */
 function guestTick(){
  const P=G.loc[0],K=G.menu?NOKEY:KS[0];if(P.y<MH+90)movePlayer(P,K);
- const ease=(o,k=.35)=>{if(o.tx===undefined)return;if(Math.hypot(o.tx-o.x,o.ty-o.y)>180){o.x=o.tx;o.y=o.ty}else{o.x+=(o.tx-o.x)*k;o.y+=(o.ty-o.y)*k}};
+ const slow=NET.host.relay,ease=(o,k=slow?.2:.35)=>{if(o.tx===undefined)return;if(slow&&!o.dead)o.tx+=o.vx||0;if(Math.hypot(o.tx-o.x,o.ty-o.y)>180){o.x=o.tx;o.y=o.ty}else{o.x+=(o.tx-o.x)*k;o.y+=(o.ty-o.y)*k}};
  for(const o of G.ps)if(o!==P)ease(o);
  for(const e of G.en){e.t++;ease(e)}ease(G.boss);
  for(const s of G.shots)if(s.k!=='zap'){s.x+=s.vx;s.y+=s.vy;s.life--}
  for(const s of G.bshots)if(s.k!=='bolt'){s.x+=s.vx;s.y+=s.vy}
  for(const o of G.ps)if(o.cfg.magnet)pull(o);
- tx(NET.host,{t:'me',g:G.gid,s:[r2(P.x),r2(P.y),r2(P.vx),r2(P.vy),P.on,P.face,K.A?1:0,(K.L?1:0)|(K.R?2:0)|(K.J?4:0),P.ep]});
+ const me=[r2(P.x),r2(P.y),r2(P.vx),r2(P.vy),P.on,P.face,K.A?1:0,(K.L?1:0)|(K.R?2:0)|(K.J?4:0),P.ep];
+ if(!NET.host.relay)return tx(NET.host,{t:'me',g:G.gid,s:me});
+ G.out=G.out||[];G.out.push(me);if(G.out.length>=6)tx(NET.host,{t:'me',g:G.gid,b:G.out.splice(0)});
 }
 const NOKEY={L:0,R:0,J:0,A:0};
 setInterval(()=>{const now=Date.now();
- if(NET.role==='host'){for(const c of[...NET.conns]){if(now-c.seen>20000)dropGuest(c);else if(c.ready)tx(c,{t:'hb'})}}
- if(NET.role==='guest'&&NET.host){tx(NET.host,{t:'hb'});if(now-NET.host.seen>20000)netStop('The connection to the host was lost.')}
+ if(NET.role==='host'){for(const c of[...NET.conns]){if(now-c.seen>(c.relay?10000:20000))dropGuest(c);else if(c.ready)tx(c,{t:'hb'})}}
+ if(NET.role==='guest'&&NET.host){tx(NET.host,{t:'hb'});if(now-NET.host.seen>(NET.host.relay?10000:20000))netStop('The connection to the host was lost.')}
 },2000);
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&NET.role==='host'&&scr.v==='play')pause();const p=NET.peer;if(!document.hidden&&p&&p.disconnected&&!p.destroyed)try{p.reconnect()}catch(e){}});
 addEventListener('pagehide',()=>{if(NET.peer)try{NET.peer.destroy()}catch(e){}});
