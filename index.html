@@ -409,7 +409,12 @@ const PRICE={};
 [[7,80],[8,120],[9,150],[10,100],[11,90],[12,60]].forEach(([i,p])=>PRICE['hat'+i]=p);
 [[10,100],[11,100],[12,120],[13,150]].forEach(([i,p])=>PRICE['col'+i]=p);
 [[7,300],[8,400],[9,200],[10,300],[11,400],[12,350],[13,600]].forEach(([i,p])=>PRICE['wp'+i]=p);
-const PETS=[{name:'None'},{name:'Bird',price:150,desc:'Bird: fetches coins that are close to you.'},{name:'Bat',price:200,desc:'Bat: swoops at a nearby enemy every 5 seconds.'},{name:'Fairy',price:250,desc:'Fairy: gives your team back a heart every 25 seconds.'},{name:'Baby dragon',price:350,desc:'Baby dragon: breathes fireballs at enemies and bosses in front of you.'}];
+const PETS=[{name:'None'},{name:'Bird',price:150,desc:'Bird: fetches coins that are close to you.'},{name:'Bat',price:200,desc:'Bat: swoops at a nearby enemy every 5 seconds.'},{name:'Fairy',price:250,desc:'Fairy: gives your team back a heart every 25 seconds.'},{name:'Baby dragon',price:350,desc:'Baby dragon: breathes fireballs at enemies and bosses in front of you.'},
+ {name:'Turtle',price:400,desc:'Turtle: gives you a shield every 20 seconds.'},
+ {name:'Lucky cat',price:350,desc:'Lucky cat: every coin you grab counts double.'},
+ {name:'Frog buddy',price:300,desc:'Frog buddy: you jump higher.'},
+ {name:'Snow owl',price:450,desc:'Snow owl: freezes nearby enemies every 8 seconds.'},
+ {name:'Phoenix',price:700,desc:'Phoenix: once per world, saves your team when the last heart is lost.'}];
 PETS.forEach((p,i)=>{if(p.price)PRICE['pet'+i]=p.price});
 const UPS=[{k:'boots',name:'Spring boots',desc:'Jump a little higher.',price:200},{k:'magnet',name:'Coin magnet',desc:'Coins fly to you when you get close.',price:250},{k:'rapid',name:'Quick hands',desc:'Weapons recharge much faster.',price:300},{k:'heart',name:'Extra heart',desc:'Start every world with one more heart for each hero.',price:400}];
 UPS.forEach(u=>PRICE['up-'+u.k]=u.price);
@@ -425,6 +430,11 @@ function petDraw(c,x,y,s,k,t,face){
  if(k===2){c.fillStyle='#4b3a6e';c.beginPath();c.moveTo(-3,0);c.lineTo(-14,-6-fl*5);c.lineTo(-10,2);c.lineTo(-6,0);c.moveTo(3,0);c.lineTo(14,-6-fl*5);c.lineTo(10,2);c.lineTo(6,0);c.fill();E(0,0,6,6,'#5d4a85');c.beginPath();c.moveTo(-4,-4);c.lineTo(-3,-10);c.lineTo(-1,-5);c.moveTo(1,-5);c.lineTo(3,-10);c.lineTo(4,-4);c.fill();E(-2,-1,1.4,1.4,'#ffd23f');E(2.5,-1,1.4,1.4,'#ffd23f')}
  if(k===3){c.globalAlpha=.4+.2*fl;E(0,0,11,11,'#fff6a8');c.globalAlpha=.8;E(-5,-4,5,3,'#cfe8ff',-.5+fl*.4);E(5,-4,5,3,'#cfe8ff',.5-fl*.4);c.globalAlpha=1;E(0,0,4,4,'#fffbe0');E(1,-1,1,1,'#ff5d8f')}
  if(k===4){E(-9,3,6,2.5,'#3e9a5a',.5);E(-4,-5,5,3,'#a6e3a1',-.7+fl*.5);E(0,0,8,6,'#5fd068');E(7,-3,5,4,'#5fd068');E(9,-4,1.3,1.3,'#1d1b33');c.fillStyle='#ffd23f';c.beginPath();c.moveTo(-2,-6);c.lineTo(0,-10);c.lineTo(2,-6);c.fill()}
+ if(k===5){E(-7,3,3,2,'#8fd16a');E(5,4,3,2,'#8fd16a');E(8,-2,4,3.5,'#8fd16a');E(0,0,9,7,'#2f7d4a');E(-1,-1,5,4,'#4cb87a');E(9,-3,1,1,'#1d1b33')}
+ if(k===6){E(0,0,7,7,'#fff');c.fillStyle='#fff';c.beginPath();c.moveTo(-6,-3);c.lineTo(-5,-11);c.lineTo(-1,-6);c.moveTo(1,-6);c.lineTo(5,-11);c.lineTo(6,-3);c.fill();E(-2.5,-1,1.2,1.6,'#1d1b33');E(2.5,-1,1.2,1.6,'#1d1b33');E(0,3,2.5,2.5,'#ffd23f');E(-9,-3+fl*2,2.5,3,'#fff')}
+ if(k===7){E(0,1,8,6,'#5fd068');E(-4,-5,3.5,3.5,'#5fd068');E(4,-5,3.5,3.5,'#5fd068');E(-4,-5,1.6,1.8,'#1d1b33');E(4,-5,1.6,1.8,'#1d1b33');E(0,3,5,2.5,'#c9f2d8')}
+ if(k===8){E(-8,0+fl*2,5,3,'#cfe0ff',-.6+fl*.5);E(8,0+fl*2,5,3,'#cfe0ff',.6-fl*.5);E(0,0,7,8,'#f4f7ff');E(-3,-2,2.6,2.6,'#ffd23f');E(3,-2,2.6,2.6,'#ffd23f');E(-3,-2,1.2,1.2,'#1d1b33');E(3,-2,1.2,1.2,'#1d1b33');E(0,1,1.2,2,'#ff8a3d')}
+ if(k===9){E(-11,3+fl*2,7,2.5,'#ff5a1f',.4);E(-8,-4-fl*4,7,3.5,'#ff9f1c',-.7);E(2,-6-fl*4,6,3,'#ff9f1c',.7);E(0,0,7,6,'#ff6a2a');E(5,-3,4,4,'#ffb347');E(6,-4,1.2,1.2,'#1d1b33');c.fillStyle='#ffd23f';c.beginPath();c.moveTo(8,-3);c.lineTo(13,-2);c.lineTo(8,0);c.fill()}
  c.restore();
 }
 function upIcon(c,k){
@@ -724,6 +734,7 @@ function hurt(P,fell){
  if(!fell&&P.fx){if(P.fx.star>0)return;if(P.fx.shield){P.fx.shield=0;P.inv=70;beep(600,.25,'triangle',.06,1200);puff(P.x+11,P.y+14,'#4cf2ff',14,3);return}}
  if(G.race){beep(300,.35,'sawtooth',.05,80);P.inv=90;if(fell){const sp=P.cp||G.start;P.x=sp.x;P.y=sp.y-P.h;P.vx=P.vy=0}else{P.vy=-7;P.vx=-P.face*3}return}
  if(!tough)G.hearts--;hud();beep(300,.35,'sawtooth',.05,80);
+ if(G.hearts<=0&&!G.reborn&&G.ps.some(q=>q.cfg.pet===9)){G.reborn=1;G.hearts=2;hud();G.banner={text:'The phoenix saved you!',t:100};beep(523,.4,'sawtooth',.06,1568);puff(P.x+11,P.y+14,'#ff9f1c',40,5)}
  if(G.hearts<=0){G.state='over';overlay('Out of hearts','So close! Give it another go.',[['Try again',()=>start(G.n)],['Levels',goLevels],['Change hero',()=>show('build')]]);return}
  P.inv=100;
  if(fell){const o=G.ps.find(q=>q!==P&&q.on);if(o){P.x=o.x;P.y=o.y}else{const sp=G.cps.filter(q=>q.on).pop()||G.start;P.x=sp.x;P.y=sp.y-P.h}P.vx=P.vy=0}
@@ -748,7 +759,7 @@ function movePlayer(P,K){
  P.vx=Math.max(-ch.sp*fast,Math.min(ch.sp*fast,P.vx));if(Math.abs(P.vx)<.05)P.vx=0;
  P.coy=P.on?6:P.coy-1;
  if(P.buf>0){P.buf--;
-  const jp=ch.jp*(has('up-boots')?1.07:1);
+  const jp=ch.jp*(has('up-boots')?1.07:1)*(P.cfg.pet===7?1.12:1);
   if(P.coy>0){P.vy=-jp;P.coy=0;P.buf=0;P.jumps=1;beep(320,.15,'square',.04,640)}
   else if((ch.ab==='double'||ch.ab==='all')&&P.jumps<2){P.vy=-jp*.9;P.jumps=2;P.buf=0;beep(480,.15,'square',.04,900);puff(P.x+11,P.y+28,'#fff',6,2)}}
  if(!K.J&&P.vy<-4)P.vy=-4;
@@ -801,6 +812,8 @@ function petPower(P){
  if(k===3){if(G.hearts>=G.maxH){P.petCd=1500;return}if(P.petCd===120)P.petCd=1500;if(--P.petCd>0)return;P.petCd=1500;G.hearts++;hud();beep(1047,.2,'triangle',.05,1568);puff(P.x+11,P.y,'#fff6a8',14,3);return}
  if(P.petCd>0){P.petCd--;return}
  const cx=P.x+11,cy=P.y+14,B=G.boss;
+ if(k===5){if(P.fx.shield)return;P.petCd=1200;P.fx.shield=1;beep(440,.2,'triangle',.05,880);puff(cx,cy,'#4cb87a',10,2.5);return}
+ if(k===8){const near=G.en.filter(e=>!e.dead&&Math.hypot(e.x+13-cx,e.y+11-cy)<200);if(!near.length)return;P.petCd=480;for(const e of near){e.frz=180;puff(e.x+13,e.y+11,'#bfe7ff',10,2)}beep(1400,.25,'sine',.05,700);return}
  if(k===2){const e=G.en.find(e=>!e.dead&&Math.hypot(e.x+13-cx,e.y+11-cy)<150);if(!e)return;P.petCd=300;kill(e);puff(e.x+13,e.y,'#8b5cf6',12,3);if(P.k===0){G.pet.x=e.x+13;G.pet.y=e.y}}
  if(k===4){const ahead=(x,y)=>(x-cx)*P.face>0&&Math.abs(x-cx)<260&&Math.abs(y-cy)<80;
   const e=G.en.find(e=>!e.dead&&ahead(e.x+13,e.y+11)),t=e?[e.x+13,e.y+11]:B&&B.act&&!B.dead&&ahead(B.x+32,B.y+28)?[B.x+32,B.y+28]:null;if(!t)return;
@@ -829,6 +842,7 @@ function world(){
  G.shots=G.shots.filter(s=>s.life>0);
  for(const e of G.en){
   if(e.dead){e.dead++;continue}
+  if(e.frz>0){e.frz--;continue}
   e.t++;e.x+=e.vx;if(e.x<e.minX||e.x+e.w>e.maxX){e.vx=-e.vx;e.x+=e.vx*2}
   if(e.type==='fly')e.y=e.baseY+Math.sin(e.t*.05)*28;
   for(const P of G.ps){
@@ -846,7 +860,7 @@ function world(){
  for(const P of G.ps){
   if(P.cfg.magnet)pull(P);petPower(P);
   if(!P.out)for(const u of G.pu)if(!u.got&&(P.x+11-u.x)**2+(P.y+14-u.y)**2<700)grabPU(P,u);
-  for(const c of G.coins)if(!c.got&&(P.x+11-c.x)**2+(P.y+14-c.y)**2<400){c.got=1;G.got++;earn(P.fx.x2>0?2:1);hud();beep(988,.07,'square',.04);beep(1319,.12,'square',.04,0,.06);puff(c.x,c.y,'#ffd23f',5,2)}
+  for(const c of G.coins)if(!c.got&&(P.x+11-c.x)**2+(P.y+14-c.y)**2<400){c.got=1;G.got++;earn((P.fx.x2>0?2:1)*(P.cfg.pet===6?2:1));hud();beep(988,.07,'square',.04);beep(1319,.12,'square',.04,0,.06);puff(c.x,c.y,'#ffd23f',5,2)}
   for(const q of G.cps)if(!q.on&&P.x>q.x){q.on=1;beep(660,.1);beep(880,.15,'square',.05,0,.1);puff(q.x+16,q.y-60,'#5fd068',12,3)}
   if(G.race)for(const q of G.cps)if(P.x>q.x&&(!P.cp||q.x>P.cp.x))P.cp=q;
   if(G.state==='play'&&P.x+P.w>G.flag.x){if(G.race){G.winner=P.i;hud();raceEnd()}else win()}
@@ -1026,6 +1040,7 @@ function enemyDraw(e,th,cam){
  ctx.fillStyle='#fff';ctx.beginPath();ctx.ellipse(1,-12,3.5,4,0,0,7);ctx.ellipse(8,-12,3.5,4,0,0,7);ctx.fill();
  ctx.fillStyle=ink;ctx.beginPath();ctx.ellipse(2.5,-11,1.8,2.2,0,0,7);ctx.ellipse(9.5,-11,1.8,2.2,0,0,7);ctx.fill();
  ctx.strokeStyle=ink;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-2,-18);ctx.lineTo(4,-15);ctx.moveTo(12,-18);ctx.lineTo(6,-15);ctx.stroke();
+ if(e.frz>0){ctx.fillStyle='rgba(170,225,255,.65)';rr(ctx,-16,-24,32,27,6);ctx.fill()}
  ctx.restore();
 }
 
@@ -1187,7 +1202,7 @@ $('#touch').querySelectorAll('button').forEach(b=>{const k=b.dataset.k,K=KS[0];
  One player hosts and is the referee: enemies, bosses, coins, hits and hearts run on the host.
  Every player moves their own hero on their own computer, so jumping never feels laggy.
  NET.role: '' offline, 'host' or 'guest'. Heroes are kept in seat order, the host first. */
-const NV=8,MAXP=4,PCOL=['#ffd23f','#4cf2ff','#ff8fc2','#8dff8a'];
+const NV=9,MAXP=4,PCOL=['#ffd23f','#4cf2ff','#ff8fc2','#8dff8a'];
 const PAGES='https://zain-io.github.io/hop-heroes/';
 const NET={role:'',open:false,code:'',peer:null,conns:[],host:null,me:0,heroes:[],seats:[],msg:'',busy:false,tick:0,mv:0};
 const num=(v,a,b,d=0)=>typeof v==='number'&&isFinite(v)?Math.max(a,Math.min(b,v)):d;
@@ -1373,7 +1388,7 @@ function snapshot(){
  const sn=NET.sn=(NET.sn||0)+1;const ev=G.ev.splice(0),B=G.boss,ban=G.banner&&G.banner!==G.sentB?G.banner:null;G.sentB=G.banner;
  const s={t:'s',g:G.gid,st:G.state,h:G.hearts,sh:G.shake>1?Math.round(G.shake):0,bk:G.earn,w:G.winner,tm:G.clock,
   p:G.ps.map(p=>[p.i,r1(p.x),r1(p.y),r2(p.vx),r2(p.vy),p.on,p.face,p.atk,p.inv,p.fx.star,p.fx.wings,p.fx.speed,p.fx.x2,p.fx.shield,p.ep,p.tp?1:0,p.hp|0,p.out|0]),
-  e:G.en.map(e=>[e.id,r1(e.x),r1(e.y),e.vx<0?-1:1,e.dead]),
+  e:G.en.map(e=>[e.id,r1(e.x),r1(e.y),e.vx<0?-1:1,e.dead,e.frz|0]),
   b:[r1(B.x),r1(B.y),r2(B.vx),r2(B.vy),B.hp,B.inv,B.on,B.act,B.dead,B.shoot||0],
   o:G.shots.map(s=>[s.k,r1(s.x),r1(s.y),r2(s.vx||0),r2(s.vy||0),r1(s.rot||0),s.life,s.o.i,r1(s.x2||0),r1(s.y2||0)]),
   a:G.bshots.map(s=>[s.k,r1(s.x),r1(s.y),r2(s.vx||0),r2(s.vy||0),r2(s.rot||0),s.life,s.warn||0])};
@@ -1412,7 +1427,7 @@ function applySnap(d){
   else{P.tx=n(a[1]);P.ty=n(a[2]);P.vx=n(a[3]);P.vy=n(a[4]);P.on=a[5]?1:0;P.face=a[6]<0?-1:1}}
  if(d.p)G.ps=G.ps.filter(p=>p.k===0||seen.has(p));
  const em=new Map(A(d.e).map(e=>[e[0],e]));
- G.en=G.en.filter(e=>em.has(e.id));for(const e of G.en){const a=em.get(e.id);e.tx=n(a[1]);e.ty=n(a[2]);e.vx=Math.abs(e.vx)*(a[3]<0?-1:1);e.dead=n(a[4])}
+ G.en=G.en.filter(e=>em.has(e.id));for(const e of G.en){const a=em.get(e.id);e.tx=n(a[1]);e.ty=n(a[2]);e.vx=Math.abs(e.vx)*(a[3]<0?-1:1);e.dead=n(a[4]);e.frz=n(a[5])}
  const b=A(d.b),B=G.boss;if(b.length){B.tx=n(b[0]);B.ty=n(b[1]);[B.vx,B.vy,B.hp,B.inv,B.on,B.act]=b.slice(2,8).map(n);B.dead=n(b[8]);B.shoot=n(b[9])}
  if(B.dead&&!G.gateOpen){for(let r=0;r<G.arena.top;r++)G.m[r][G.arena.gc]=0;G.gateOpen=1}
  if(d.xc&&G.coins.length===G.base){for(const c of A(d.xc).slice(0,20))G.coins.push({x:n(c[0]),y:n(c[1]),got:0});hud()}
