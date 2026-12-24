@@ -1052,7 +1052,7 @@ function netUI(){
  $('#netHost').disabled=$('#netJoin').disabled=NET.busy;$('#netMsg').textContent=NET.msg;$('#netMsg').hidden=!NET.msg;
  if(NET.role){$('#netCode').textContent=NET.code;$('#netCopy').hidden=NET.role!=='host';
   $('#netWho').textContent=NET.heroes.map((h,i)=>`P${i+1} ${CHARS[h.char].name}${i===NET.me?' (you)':''}`).join(', ');
-  $('#netHint').textContent=NET.role==='host'?(NET.heroes.length<2?'Send the link or the code to your friends. You can start whenever you like.':'Everyone is ready. Choose a level to start.'):'You are in! The host picks the world, and it starts for everyone.'}
+  $('#netHint').textContent=NET.role==='host'?(NET.heroes.length<2?'Send the link or the code to your friends. Keep this game open on your screen while they join.':'Everyone is ready. Choose a level to start.'):'You are in! The host picks the world, and it starts for everyone.'}
  $('#toLevels').hidden=NET.role==='guest';
 }
 const netSay=m=>{NET.msg=m;netUI()};
@@ -1060,7 +1060,13 @@ let peerLib=null;
 const loadPeer=()=>window.Peer?Promise.resolve():peerLib=peerLib||new Promise((ok,no)=>{const s=document.createElement('script');s.src='peerjs.min.js';s.onload=ok;s.onerror=()=>{peerLib=null;s.remove();no()};document.head.append(s)});
 const newCode=()=>{const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789',b=crypto.getRandomValues(new Uint32Array(5));return[...b].map(v=>A[v%A.length]).join('')};
 const peerId=c=>'hopheroes-v1-'+c;
-const mkPeer=id=>new window.Peer(id,Object.assign({debug:0},window.HOP_PEER||{}));
+/* STUN finds a direct route. RELAY is optional: a Metered credentials address (its apiKey is made to be public) that adds relay servers for networks with no direct route. */
+const RELAY='',STUN=[{urls:['stun:stun.l.google.com:19302','stun:stun.cloudflare.com:3478']}];
+async function iceServers(){
+ const url=window.HOP_RELAY||RELAY;if(!url)return STUN;
+ try{const a=new AbortController(),tm=setTimeout(()=>a.abort(),5000),r=await fetch(url,{signal:a.signal});const j=r.ok?await r.json():[];clearTimeout(tm);return Array.isArray(j)?[...STUN,...j]:STUN}catch(e){return STUN}
+}
+const mkPeer=(id,ice)=>new window.Peer(id,Object.assign({debug:0,config:{iceServers:ice}},window.HOP_PEER||{}));
 const NERR={'peer-unavailable':'No room with that code. Check the code, and that your friend still has the game open.','network':'Could not reach the room service. Check your internet and try again.','server-error':'The room service is having trouble. Try again in a minute.','socket-error':'Could not reach the room service. Check your internet and try again.','browser-incompatible':'This browser cannot play online. Try Chrome, Edge, Firefox or Safari.'};
 
 function netStop(msg=''){
@@ -1074,7 +1080,8 @@ function netStop(msg=''){
 async function netHost(){
  if(NET.busy||NET.role)return;NET.busy=true;netSay('Making a room...');
  try{await loadPeer()}catch(e){NET.busy=false;return netSay('Online play could not load. Check your internet and try again.')}
- const code=newCode(),p=NET.peer=mkPeer(peerId(code));
+ const ice=await iceServers();if(!NET.busy)return;
+ const code=newCode(),p=NET.peer=mkPeer(peerId(code),ice);
  p.on('open',()=>{if(NET.peer!==p||NET.role)return;Object.assign(NET,{role:'host',busy:false,code,me:0,heroes:[myHero()],conns:[]});S.players=1;S.edit=0;netSay('');renderPick();beep(660,.1);beep(880,.12,'square',.05,0,.1)});
  p.on('connection',c=>{c.on('open',()=>{c.seen=Date.now();if(NET.conns.length>=MAXP-1){tx(c,{t:'no',m:'That room is full.'});setTimeout(()=>c.close(),500);return}NET.conns.push(c)});
   c.on('data',d=>hostData(c,d));c.on('close',()=>dropGuest(c));c.on('error',()=>dropGuest(c))});
@@ -1086,17 +1093,29 @@ async function netJoin(raw){
  if(NET.busy||NET.role)return;if(code.length!==5)return netSay('Type the 5 letter code your friend sent you.');
  NET.busy=true;netSay('Joining...');
  try{await loadPeer()}catch(e){NET.busy=false;return netSay('Online play could not load. Check your internet and try again.')}
- const p=NET.peer=mkPeer(undefined);
- const fail=m=>{if(NET.peer!==p)return;if(NET.role)return netStop(m);clearTimeout(tm);NET.peer=null;NET.busy=false;try{p.destroy()}catch(e){}netSay(m)};
- const tm=setTimeout(()=>{if(!NET.role)fail('Could not connect. Some school, work and hotel networks block this. Try another network or a phone hotspot.')},20000);
- p.on('open',()=>{if(NET.peer!==p||NET.host)return;const c=NET.host=p.connect(peerId(code),{reliable:true,serialization:'json'});
-  c.on('open',()=>{c.seen=Date.now();tx(c,{t:'hi',v:NV,hero:myHero()})});
-  c.on('data',d=>{if(NET.peer!==p||!d||typeof d!=='object')return;c.seen=Date.now();
+ const ice=await iceServers();if(!NET.busy)return;
+ const p=NET.peer=mkPeer(undefined,ice);let tries=0,tm=0,answered=false;
+ const fail=m=>{if(NET.peer!==p)return;if(NET.role)return netStop(m);clearTimeout(tm);NET.peer=null;NET.host=null;NET.busy=false;try{p.destroy()}catch(e){}netSay(m)};
+ /* try three times: a friend's phone or tab may have been asleep, and some routers need a second go */
+ const again=(why,wait)=>{if(NET.peer!==p||NET.role)return;clearTimeout(tm);const o=NET.host;NET.host=null;if(o)try{o.close()}catch(e){}
+  if(tries>=3)return fail(why);netSay(`Still trying to join (try ${tries+1} of 3)...`);tm=setTimeout(dial,wait)};
+ const stuck=()=>answered?'We found your friend, but a network is blocking the connection between you. Have one of you switch to a phone hotspot, then try again.':"Your friend's game is not answering. Ask them to keep the game open on their screen, then try again.";
+ const dial=()=>{
+  if(NET.peer!==p||NET.role)return;tries++;
+  if(p.disconnected&&!p.destroyed)try{p.reconnect()}catch(e){}
+  const c=NET.host=p.connect(peerId(code),{reliable:true,serialization:'json'});if(!c)return again('Could not join. Please try again.',2000);
+  const saw=()=>{const pc=c.peerConnection;if(pc&&pc.remoteDescription)answered=true};
+  tm=setTimeout(()=>{saw();if(NET.host===c)again(stuck(),500)},15000);
+  c.on('open',()=>{if(NET.host!==c)return;c.seen=Date.now();tx(c,{t:'hi',v:NV,hero:myHero()})});
+  c.on('data',d=>{if(NET.peer!==p||NET.host!==c||!d||typeof d!=='object')return;c.seen=Date.now();
    if(d.t==='no')return fail(String(d.m).slice(0,120));
    if(d.t==='lobby'&&!NET.role){clearTimeout(tm);Object.assign(NET,{role:'guest',busy:false,code,msg:''});S.players=1;S.edit=0;beep(660,.1);beep(880,.12,'square',.05,0,.1)}
    if(NET.role==='guest')guestData(d)});
-  c.on('close',()=>fail('The host left, so the game ended.'));c.on('error',()=>fail('The connection was lost.'))});
- p.on('error',e=>{if(!NET.role){NET.host=null;fail(NERR[e.type]||'Could not join. Please try again.')}});
+  const lost=m=>{if(NET.host!==c)return;if(NET.role)return fail(m);saw();again(stuck(),1000)};
+  c.on('close',()=>lost('The host left, so the game ended.'));c.on('error',()=>lost('The connection was lost.'))};
+ tm=setTimeout(()=>fail(NERR.network),20000);
+ p.on('open',()=>{if(!tries){clearTimeout(tm);dial()}});
+ p.on('error',e=>{if(NET.role)return;if(e.type==='peer-unavailable'){if(tries>1)tries=3;again(NERR[e.type],1000)}else if(e.type!=='webrtc')fail(NERR[e.type]||'Could not join. Please try again.')});
 }
 function lobby(){for(const[i,c]of NET.conns.filter(c=>c.ready).entries()){c.seat=i+1;tx(c,{t:'lobby',you:i+1,heroes:NET.heroes})}netUI();if(scr.v==='build')renderPick()}
 function regroup(){NET.heroes=[myHero(),...NET.conns.filter(c=>c.ready).map(c=>c.hero)];lobby()}
@@ -1202,7 +1221,7 @@ setInterval(()=>{const now=Date.now();
  if(NET.role==='host'){for(const c of[...NET.conns]){if(now-c.seen>20000)dropGuest(c);else if(c.ready)tx(c,{t:'hb'})}}
  if(NET.role==='guest'&&NET.host){tx(NET.host,{t:'hb'});if(now-NET.host.seen>20000)netStop('The connection to the host was lost.')}
 },2000);
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&NET.role==='host'&&scr.v==='play')pause()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&NET.role==='host'&&scr.v==='play')pause();const p=NET.peer;if(!document.hidden&&p&&p.disconnected&&!p.destroyed)try{p.reconnect()}catch(e){}});
 addEventListener('pagehide',()=>{if(NET.peer)try{NET.peer.destroy()}catch(e){}});
 $('#netHost').onclick=netHost;$('#netJoin').onclick=()=>netJoin($('#netIn').value);
 $('#netIn').onkeydown=e=>{if(e.key==='Enter')netJoin(e.target.value)};
