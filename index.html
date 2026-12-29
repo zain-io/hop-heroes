@@ -170,6 +170,10 @@ header p{margin:4px 0 0;font-size:17px;max-width:46ch}
 .item small{font-size:14px;line-height:1.35;flex:1}
 .item .btn{font-size:17px;padding:8px 14px;width:100%}
 .item .btn:disabled{opacity:.55;cursor:not-allowed}
+#reveal{position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;background:rgba(20,18,60,.75);padding:16px}
+#reveal .box{background:var(--sun);color:var(--deep);border-radius:24px;padding:18px 22px;text-align:center;max-width:380px;max-height:100%;overflow:auto;animation:pop .5s cubic-bezier(.2,1.6,.4,1)}
+#reveal canvas{display:block;margin:0 auto;max-width:100%}#reveal h2{margin:0}#reveal .row{justify-content:center}
+@keyframes pop{from{transform:scale(.2) rotate(-12deg);opacity:0}}
 .own{display:block;width:100%;padding:10px;border-radius:12px;background:rgba(255,255,255,.18);font:400 17px 'Lilita One',sans-serif}
 </style>
 <section id="shop" class="wrap" hidden>
@@ -177,6 +181,7 @@ header p{margin:4px 0 0;font-size:17px;max-width:46ch}
   <p>Every coin you grab goes into your wallet. Spend them here on new hats, colours, weapons, pets and upgrades.</p>
   <p id="shopNote" class="chip" hidden>This is your game, so everything here is already yours for free. Anyone you share it with has to earn coins to buy things.</p>
   <div id="shopList"></div>
+  <div id="reveal" hidden><div class="box"><p>You got a new hero!</p><canvas id="revCv" width="200" height="200"></canvas><h2 id="revName"></h2><p id="revDesc"></p><div class="row"><button class="btn" id="revUse">Play as this hero</button><button class="btn alt" id="revOk">OK</button></div></div></div>
   <div class="row" style="margin-top:24px"><button class="btn alt" id="shopBack">Back</button></div>
 </section>
 
@@ -212,7 +217,16 @@ const CHARS=[
  ['penguin','Waddles','Slides along at speed.',4.2,11,'',3,.93],
  ['bee','Buzz','Wings let her hover down.',4,10.9,'float',3],
  ['sprout','Sprout','Springy leaves give a double jump.',3.6,11,'double',3],
- ['bob','Bob','The secret hero. The best at everything, and nothing can hurt him (except in duels).',5,12.8,'all',4]
+ ['bob','Bob','The secret hero. The best at everything, and nothing can hurt him (except in duels).',5,12.8,'all',4],
+ /* numbers 17 and up only come out of hero packs */
+ ['panda','Bamboo','A cuddly panda with an extra heart.',3.7,11.2,'',4],
+ ['lion','Leo','Roars along at top speed.',4.7,11.2,'',3],
+ ['pig','Truffle','Bounces very high.',3.7,12.3,'',3],
+ ['monkey','Mango','Swings into a double jump.',4.2,11.2,'double',3],
+ ['shark','Finn','Slides super fast.',4.8,11,'',3,.9],
+ ['pumpkin','Jack','Floats down like a lantern.',3.8,11.2,'float',3],
+ ['mummy','Wraps','Tough under all those bandages.',3.6,11.4,'',4],
+ ['unicorn','Sparkle','The rarest hero in the pack.',4.6,11.8,'double',4]
 ].map(([id,name,desc,sp,jp,ab,hp,fric])=>({id,name,desc,sp,jp,ab,hp,fric}));
 const COLORS=['#ff5d8f','#ff8a3d','#ffd23f','#5fd068','#2ec4b6','#3a86ff','#8b5cf6','#f4f1ea','#8a5a3c','#3d3f5c','#e8b923','#c0c6d4','#c2185b','#2a1e5c'];
 const HATS=['None','Cap','Crown','Top hat','Party hat','Bow','Headphones','Wizard hat','Viking helmet','Halo','Pirate hat','Flower crown','Sunglasses'];
@@ -302,6 +316,13 @@ function hero(c,x,y,s,ch,col,hat,face,t,moving,alpha=1,wp=0,sw=0){
  if(k==='sprout'){L(2,'#2f9e44',()=>{c.moveTo(0,-27);c.lineTo(0,-33)});E(-5,-35,6,3,'#5fd068',.4);E(5,-35,6,3,'#5fd068',-.4)}
  if(k==='knight')E(-4,-31,4,7,'#ff5d8f',-.5);
  if(k==='bob'){P([[-10,-24],[-21,-4+st*.6],[-8,-6]],'#e8483c');star(c,0,-34,5,'#ffd23f')}
+ if(k==='lion'){E(0,-18,17,17,'#b8651a');E(-9,-29,4,4,col);E(9,-29,4,4,col)}
+ if(k==='panda'){E(-9,-27,5.5,5.5,ink);E(9,-27,5.5,5.5,ink)}
+ if(k==='pig'){P([[-11,-24],[-12,-35],[-3,-28]],col);P([[3,-28],[12,-35],[11,-24]],col)}
+ if(k==='monkey'){E(-13,-19,5,5,col);E(13,-19,5,5,col);E(-13,-19,2.5,2.5,'#f6d4b0');E(13,-19,2.5,2.5,'#f6d4b0');L(3,dk,()=>{c.moveTo(-10,-8);c.bezierCurveTo(-22,-6,-22,-22,-16,-20)})}
+ if(k==='shark'){P([[-6,-26],[-3,-40],[6,-27]],dk);P([[-10,-10],[-21,-20],[-18,-9],[-21,-1]],col)}
+ if(k==='pumpkin'){c.fillStyle='#3e9a5a';c.fillRect(-2,-35,4,8);E(5,-32,5,2.5,'#5fd068',-.4)}
+ if(k==='unicorn'){['#ff5d8f','#ffd23f','#5fd068','#3a86ff','#8b5cf6'].forEach((f,i)=>E(-10-i,-27+i*5,5,5,f));P([[1,-27],[6,-43],[9,-26]],'#ffd23f')}
  const body=()=>{
   if(k==='ghost'){const w=Math.sin(t*.15)*1.5;c.beginPath();c.moveTo(-12,-3);c.lineTo(-12,-16);c.arc(0,-16,12,Math.PI,0);c.lineTo(12,-3);
    c.quadraticCurveTo(9,2+w,6,-3);c.quadraticCurveTo(3,2-w,0,-3);c.quadraticCurveTo(-3,2+w,-6,-3);c.quadraticCurveTo(-9,2-w,-12,-3);c.closePath()}
@@ -311,6 +332,12 @@ function hero(c,x,y,s,ch,col,hat,face,t,moving,alpha=1,wp=0,sw=0){
   E(-7,-22,4,6,'rgba(255,255,255,.28)');
   if(k==='bee'){c.fillStyle=ink;c.fillRect(-12,-15,24,3.5);c.fillRect(-12,-8,24,3.5)}
   if(k==='penguin')E(3,-12,8,10,'#fff');
+  if(k==='panda'){E(1,-19,4.5,5.5,ink,.5);E(9,-19,4.5,5.5,ink,-.5);E(2,-7,9,6,'#fff')}
+  if(k==='monkey'){E(5,-17,9,8,'#f6d4b0');E(2,-7,7,6,'#f6d4b0')}
+  if(k==='shark'){E(3,-4,14,9,'#fff')}
+  if(k==='pumpkin'){L(2,dk,()=>{for(const a of[-6,1,8]){c.moveTo(a,-29);c.quadraticCurveTo(a+a*.3,-15,a,-2)}})}
+  if(k==='mummy'){c.fillStyle='#efe6cf';for(const y of[-27,-13,-8]){c.fillRect(-13,y,26,3.5)}L(2,'#d8ccaa',()=>{c.moveTo(-12,-18);c.lineTo(12,-24)})}
+  if(k==='lion'||k==='unicorn')E(2,-8,8,6,lt);
   if(['bear','fox','dino','blob','cat'].includes(k))E(2,-8,8,6,lt);
   if(k==='ninja'){c.fillStyle=ink;c.fillRect(-12,-24,24,9)}
   if(k==='knight'){c.fillStyle='#b8c0cc';c.fillRect(-12,-28,24,16);c.fillStyle=ink;c.fillRect(-1,-22,14,3);c.fillStyle='#8a93a3';c.fillRect(-12,-13,24,2)}
@@ -322,6 +349,9 @@ function hero(c,x,y,s,ch,col,hat,face,t,moving,alpha=1,wp=0,sw=0){
   const blink=(t%220)<7,ey=k==='frog'?-28:-19,xs=k==='frog'?[-4,7]:[2,8];
   for(const a of xs){if(blink)L(1.5,k==='ninja'?'#fff':ink,()=>{c.moveTo(a-2.5,ey);c.lineTo(a+2.5,ey)});else{E(a,ey,3,k==='ninja'?2.6:3.6,'#fff');E(a+1.2,ey+.4,1.7,2,ink)}}
   if(k==='penguin')P([[10,-16],[16,-14],[10,-12]],'#ff9f1c');
+  else if(k==='pig'){E(10,-13,4.5,3.5,'#ff9fb8');E(8.8,-13,1,1.4,ink);E(11.6,-13,1,1.4,ink)}
+  else if(k==='shark'){L(1.5,ink,()=>c.arc(5,-14,5,.2,Math.PI-.5));P([[4,-10],[5.5,-7],[7,-9.6]],'#fff');P([[7.5,-10],[9,-8],[10,-11]],'#fff')}
+  else if(k==='lion'){E(9,-13,4,3,lt);E(11,-14.5,1.8,1.4,ink)}
   else if(k==='bear'||k==='fox'){E(9,-13,4,3,lt);E(11.5,-14,1.6,1.3,ink)}
   else if(k==='cat'){E(11,-14,1.3,1,'#ff5d8f');L(.8,ink,()=>{c.moveTo(9,-12);c.lineTo(15,-13);c.moveTo(9,-11);c.lineTo(15,-10)})}
   else if(k!=='ninja')L(1.5,ink,()=>{k==='frog'?c.arc(3,-17,7,.3,Math.PI-.3):c.arc(6,-13,3,.2,Math.PI-.4)});
@@ -369,7 +399,7 @@ function hero(c,x,y,s,ch,col,hat,face,t,moving,alpha=1,wp=0,sw=0){
 const scr={v:'build'};
 function show(v){if(scr.v==='play'&&v!=='play'){save();if(G)G.state='left';if(NET.role==='host')txAll({t:'wait'})}scr.v=v;wallet();for(const id of['build','levels','play','shop'])$('#'+id).hidden=id!==v;window.scrollTo(0,0)}
 function renderChars(){
- $('#chars').innerHTML=CHARS.map((ch,i)=>ch.id==='bob'&&!S.bob?'':`<button aria-pressed="${i===S.char}" data-i="${i}"><canvas width="128" height="128"></canvas>${ch.name}</button>`).join('');
+ $('#chars').innerHTML=CHARS.map((ch,i)=>!canPick(i)?'':`<button aria-pressed="${i===S.char}" data-i="${i}"><canvas width="128" height="128"></canvas>${ch.name}</button>`).join('');
  $('#chars').querySelectorAll('canvas').forEach(cv=>{const i=+cv.parentNode.dataset.i,c=cv.getContext('2d');hero(c,64,118,3.1,CHARS[i],COLORS[S.color],S.hat,1,30,false)});
 }
 function renderPick(){
@@ -400,7 +430,7 @@ $('#who').onclick=e=>{const b=e.target.closest('button');if(b){S.edit=+b.dataset
 $('#weaps').onclick=e=>{const b=e.target.closest('button');if(b){S.weap=+b.dataset.i;renderPick();beep(300,.12,'sawtooth',.04,900)}};
 $('#pets').onclick=e=>{const b=e.target.closest('button');if(b){S.pet=+b.dataset.i;renderPick();beep(880,.08)}};
 const pick=(n,pre)=>{const ok=[...Array(n).keys()].filter(i=>has(pre+i));return ok[Math.floor(Math.random()*ok.length)]};
-$('#rand').onclick=()=>{S.weap=pick(WEAPONS.length,'wp');S.char=Math.floor(Math.random()*(CHARS.length-(S.bob?0:1)));S.color=pick(COLORS.length,'col');S.hat=pick(HATS.length,'hat');renderPick();beep(500,.1,'square',.05,900)};
+$('#rand').onclick=()=>{S.weap=pick(WEAPONS.length,'wp');{const ok=CHARS.map((_,i)=>i).filter(canPick);S.char=ok[Math.floor(Math.random()*ok.length)]}S.color=pick(COLORS.length,'col');S.hat=pick(HATS.length,'hat');renderPick();beep(500,.1,'square',.05,900)};
 $('#toLevels').onclick=goLevels;$('#backBuild').onclick=()=>show('build');
 const pv=$('#pv'),pc=pv.getContext('2d');
 function drawPreview(f){
@@ -428,10 +458,13 @@ const PETS=[{name:'None'},{name:'Bird',price:150,desc:'Bird: fetches coins that 
  {name:'Robot buddy',price:500,desc:'Robot buddy: zaps enemies and bosses every 3 seconds.'},
  {name:'Unicorn',price:650,desc:'Unicorn: makes you a super star for a few seconds, every half minute.'}];
 PETS.forEach((p,i)=>{if(p.price)PRICE['pet'+i]=p.price});
+const PACK=150,PACKED=CHARS.map((_,i)=>i).filter(i=>i>16);
+PACKED.forEach(i=>PRICE['hero'+i]=PACK);
 const UPS=[{k:'boots',name:'Spring boots',desc:'Jump a little higher.',price:200},{k:'magnet',name:'Coin magnet',desc:'Coins fly to you when you get close.',price:250},{k:'rapid',name:'Quick hands',desc:'Weapons recharge much faster.',price:300},{k:'heart',name:'Extra heart',desc:'Start every world with one more heart for each hero.',price:400}];
 UPS.forEach(u=>PRICE['up-'+u.k]=u.price);
 let OWNER=false;
 /* the golden bow (weapon 14) is a secret: not even the owner has it until it is found */
+const canPick=i=>CHARS[i].id==='bob'?!!S.bob:has('hero'+i);
 const has=k=>k==='wp14'?!!S.gold:OWNER||!PRICE[k]||S.own.includes(k);
 function wallet(){const t=OWNER?`Owner: everything unlocked · Wallet: ${S.bank} coins`:`Wallet: ${S.bank} coins`;for(const el of document.querySelectorAll('.wallet'))el.textContent=t}
 
@@ -463,6 +496,21 @@ function upIcon(c,k){
 }
 let shopFrom='build';
 function goShop(){shopFrom=scr.v==='levels'?'levels':'build';renderShop();show('shop')}
+function packDraw(c){
+ c.fillStyle='#8b5cf6';rr(c,28,14,64,92,10);c.fill();c.fillStyle='#ffd23f';c.fillRect(28,30,64,8);c.fillRect(28,84,64,8);star(c,60,61,20,'#ffd23f');star(c,60,61,9,'#fff');
+}
+/* one pack, one hero you have not had yet. Sparkle is the rare one. The owner opens them for free. */
+function openPack(){
+ let pool=PACKED.filter(i=>!S.own.includes('hero'+i));
+ if(!OWNER){if(!pool.length||S.bank<PACK)return;S.bank-=PACK}else if(!pool.length)pool=PACKED;
+ const bag=pool.flatMap(i=>Array(CHARS[i].id==='unicorn'?1:4).fill(i)),i=bag[Math.floor(Math.random()*bag.length)],ch=CHARS[i];
+ if(!S.own.includes('hero'+i))S.own.push('hero'+i);save();wallet();renderShop();
+ [392,523,659,784,1047,1319].forEach((f,j)=>beep(f,.14,'square',.05,0,j*.09));
+ $('#revName').textContent=ch.name;$('#revDesc').textContent=ch.desc;
+ const c=$('#revCv').getContext('2d');c.clearRect(0,0,200,200);hero(c,100,180,4.4,ch,COLORS[S.color],0,1,30,false);
+ $('#revUse').onclick=()=>{S.char=i;save();$('#reveal').hidden=true;renderShop()};$('#reveal').hidden=false;$('#revUse').focus();
+}
+$('#revOk').onclick=()=>$('#reveal').hidden=true;
 function renderShop(){
  const cur=S.heroes[S.edit],items=[];
  const add=(group,key,name,desc,draw,use,inUse)=>items.push({group,key,name,desc,draw,use,inUse});
@@ -473,11 +521,15 @@ function renderShop(){
  for(const u of UPS)add('Upgrades','up-'+u.k,u.name,u.desc,c=>upIcon(c,u.k),null,false);
  const groups=[...new Set(items.map(x=>x.group))];
  $('#shopNote').hidden=!OWNER;
- $('#shopList').innerHTML=groups.map(g=>`<h3>${g}</h3><div class="items">${items.map((x,i)=>x.group!==g?'':`<div class="item"><canvas width="120" height="120" data-i="${i}"></canvas><strong>${x.name}</strong><small>${x.desc}</small>${
+ const left=PACKED.filter(i=>!S.own.includes('hero'+i)),got=PACKED.length-left.length;
+ const pack=`<h3>Hero packs</h3><div class="items"><div class="item"><canvas id="packCv" width="120" height="120"></canvas><strong>Hero pack</strong><small>A surprise new hero is inside. Opened ${got} of ${PACKED.length}.</small>${OWNER?'<button class="btn" data-pack="1">Open for free</button>':!left.length?'<span class="own">You have them all</span>':`<button class="btn" data-pack="1" ${S.bank<PACK?'disabled':''}>${S.bank<PACK?'Need ':'Open for '}${PACK} coins</button>`}</div></div>`;
+ $('#shopList').innerHTML=pack+groups.map(g=>`<h3>${g}</h3><div class="items">${items.map((x,i)=>x.group!==g?'':`<div class="item"><canvas width="120" height="120" data-i="${i}"></canvas><strong>${x.name}</strong><small>${x.desc}</small>${
    !has(x.key)?`<button class="btn" data-buy="${i}" ${S.bank<PRICE[x.key]?'disabled':''}>${S.bank<PRICE[x.key]?'Need ':'Buy for '}${PRICE[x.key]} coins</button>`:
    !x.use?'<span class="own">Owned</span>':x.inUse?'<span class="own">In use</span>':`<button class="btn alt" data-use="${i}">Use</button>`}</div>`).join('')}</div>`).join('');
- $('#shopList').querySelectorAll('canvas').forEach(cv=>items[+cv.dataset.i].draw(cv.getContext('2d')));
+ $('#shopList').querySelectorAll('canvas[data-i]').forEach(cv=>items[+cv.dataset.i].draw(cv.getContext('2d')));
+ packDraw($('#packCv').getContext('2d'));
  $('#shopList').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.pack)return openPack();
   if(b.dataset.buy){const x=items[+b.dataset.buy],p=PRICE[x.key];if(S.bank<p)return;S.bank-=p;S.own.push(x.key);if(x.use)x.use();[660,880,1320].forEach((f,i)=>beep(f,.12,'square',.05,0,i*.08))}
   if(b.dataset.use){items[+b.dataset.use].use();beep(700,.08)}
   save();wallet();renderShop()};
@@ -1237,7 +1289,7 @@ $('#touch').querySelectorAll('button').forEach(b=>{const k=b.dataset.k,K=KS[0];
  One player hosts and is the referee: enemies, bosses, coins, hits and hearts run on the host.
  Every player moves their own hero on their own computer, so jumping never feels laggy.
  NET.role: '' offline, 'host' or 'guest'. Heroes are kept in seat order, the host first. */
-const NV=10,MAXP=4,PCOL=['#ffd23f','#4cf2ff','#ff8fc2','#8dff8a'];
+const NV=11,MAXP=4,PCOL=['#ffd23f','#4cf2ff','#ff8fc2','#8dff8a'];
 const PAGES='https://zain-io.github.io/hop-heroes/';
 const NET={role:'',open:false,code:'',peer:null,conns:[],host:null,me:0,heroes:[],seats:[],msg:'',busy:false,tick:0,mv:0};
 const num=(v,a,b,d=0)=>typeof v==='number'&&isFinite(v)?Math.max(a,Math.min(b,v)):d;
@@ -1532,7 +1584,7 @@ let last='';addEventListener('keydown',e=>{if(e.repeat||e.target.closest&&e.targ
 const tune=f=>f.forEach((x,i)=>beep(x,.15,'square',.05,0,i*.09));
 const done=()=>{const c=n;n=0;
  if(c===5&&!S.gold){S.gold=1;S.weap=14;tune([659,784,988,1319,1568])}
- else if(c===6&&!S.bob){S.bob=1;S.char=CHARS.length-1;tune([523,659,784,1047,1319])}
+ else if(c===6&&!S.bob){S.bob=1;S.char=16;tune([523,659,784,1047,1319])}
  else if(c>=7&&!OWNER){try{localStorage.setItem('hopheroes67','1')}catch(_){}tune([523,784,1047]);return unlock()}
  else return;
  save();if(scr.v==='build')renderPick()};
