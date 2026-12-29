@@ -181,7 +181,7 @@ header p{margin:4px 0 0;font-size:17px;max-width:46ch}
   <p>Every coin you grab goes into your wallet. Spend them here on new hats, colours, weapons, pets and upgrades.</p>
   <p id="shopNote" class="chip" hidden>This is your game, so everything here is already yours for free. Anyone you share it with has to earn coins to buy things.</p>
   <div id="shopList"></div>
-  <div id="reveal" hidden><div class="box"><p>You got a new hero!</p><canvas id="revCv" width="200" height="200"></canvas><h2 id="revName"></h2><p id="revDesc"></p><div class="row"><button class="btn" id="revUse">Play as this hero</button><button class="btn alt" id="revOk">OK</button></div></div></div>
+  <div id="reveal" hidden><div class="box"><p id="revTitle"></p><canvas id="revCv" width="200" height="200"></canvas><h2 id="revName"></h2><p id="revDesc"></p><div class="row"><button class="btn" id="revUse">Play as this hero</button><button class="btn alt" id="revOk">OK</button></div></div></div>
   <div class="row" style="margin-top:24px"><button class="btn alt" id="shopBack">Back</button></div>
 </section>
 
@@ -496,19 +496,32 @@ function upIcon(c,k){
 }
 let shopFrom='build';
 function goShop(){shopFrom=scr.v==='levels'?'levels':'build';renderShop();show('shop')}
-function packDraw(c){
- c.fillStyle='#8b5cf6';rr(c,28,14,64,92,10);c.fill();c.fillStyle='#ffd23f';c.fillRect(28,30,64,8);c.fillRect(28,84,64,8);star(c,60,61,20,'#ffd23f');star(c,60,61,9,'#fff');
+function packDraw(c,col){
+ c.fillStyle=col;rr(c,28,14,64,92,10);c.fill();c.fillStyle='#ffd23f';c.fillRect(28,30,64,8);c.fillRect(28,84,64,8);star(c,60,61,20,'#ffd23f');star(c,60,61,9,'#fff');
 }
-/* one pack, one hero you have not had yet. Sparkle is the rare one. The owner opens them for free. */
-function openPack(){
- let pool=PACKED.filter(i=>!S.own.includes('hero'+i));
- if(!OWNER){if(!pool.length||S.bank<PACK)return;S.bank-=PACK}else if(!pool.length)pool=PACKED;
- const bag=pool.flatMap(i=>Array(CHARS[i].id==='unicorn'?1:4).fill(i)),i=bag[Math.floor(Math.random()*bag.length)],ch=CHARS[i];
- if(!S.own.includes('hero'+i))S.own.push('hero'+i);save();wallet();renderShop();
+/* three kinds of pack. Each gives one thing you do not have yet, and dearer things turn up less often.
+   The owner opens them for free. */
+const PACKS={
+ hero:{name:'Hero pack',price:PACK,col:'#8b5cf6',all:PACKED,key:i=>'hero'+i,odds:i=>CHARS[i].id==='unicorn'?1:4,
+  item:i=>CHARS[i],draw:(c,i)=>hero(c,100,180,4.4,CHARS[i],COLORS[S.color],0,1,30,false),use:i=>{S.char=i},useText:'Play as this hero'},
+ wp:{name:'Weapon pack',price:250,col:'#ff5d8f',all:WEAPONS.map((_,i)=>i).filter(i=>PRICE['wp'+i]),key:i=>'wp'+i,odds:i=>Math.ceil(1200/PRICE['wp'+i]),
+  item:i=>WEAPONS[i],draw:(c,i)=>hero(c,90,180,4.4,CHARS[S.char],COLORS[S.color],0,1,30,false,1,i),use:i=>{S.weap=i},useText:'Use this weapon'},
+ pet:{name:'Pet pack',price:300,col:'#2ec4b6',all:PETS.map((_,i)=>i).filter(i=>i),key:i=>'pet'+i,odds:i=>Math.ceil(1400/PETS[i].price),
+  item:i=>PETS[i],draw:(c,i)=>petDraw(c,100,110,7,i,30,1),use:i=>{S.pet=i},useText:'Take this pet'}};
+const packLeft=k=>PACKS[k].all.filter(i=>!S.own.includes(PACKS[k].key(i)));
+function packCard(k){
+ const K=PACKS[k],left=packLeft(k).length,poor=S.bank<K.price;
+ return`<div class="item"><canvas width="120" height="120" data-art="${k}"></canvas><strong>${K.name}</strong><small>A surprise is inside. Opened ${K.all.length-left} of ${K.all.length}.</small>${OWNER?`<button class="btn" data-pack="${k}">Open for free</button>`:!left?'<span class="own">You have them all</span>':`<button class="btn" data-pack="${k}" ${poor?'disabled':''}>${poor?'Need ':'Open for '}${K.price} coins</button>`}</div>`;
+}
+function openPack(k){
+ const K=PACKS[k];let pool=packLeft(k);
+ if(!OWNER){if(!pool.length||S.bank<K.price)return;S.bank-=K.price}else if(!pool.length)pool=K.all;
+ const bag=pool.flatMap(i=>Array(K.odds(i)).fill(i)),i=bag[Math.floor(Math.random()*bag.length)],it=K.item(i);
+ if(!S.own.includes(K.key(i)))S.own.push(K.key(i));save();wallet();renderShop();
  [392,523,659,784,1047,1319].forEach((f,j)=>beep(f,.14,'square',.05,0,j*.09));
- $('#revName').textContent=ch.name;$('#revDesc').textContent=ch.desc;
- const c=$('#revCv').getContext('2d');c.clearRect(0,0,200,200);hero(c,100,180,4.4,ch,COLORS[S.color],0,1,30,false);
- $('#revUse').onclick=()=>{S.char=i;save();$('#reveal').hidden=true;renderShop()};$('#reveal').hidden=false;$('#revUse').focus();
+ $('#revTitle').textContent=`You got a new ${k==='wp'?'weapon':k}!`;$('#revName').textContent=it.name;$('#revDesc').textContent=it.desc;
+ const c=$('#revCv').getContext('2d');c.clearRect(0,0,200,200);K.draw(c,i);
+ $('#revUse').textContent=K.useText;$('#revUse').onclick=()=>{K.use(i);save();$('#reveal').hidden=true;renderShop()};$('#reveal').hidden=false;$('#revUse').focus();
 }
 $('#revOk').onclick=()=>$('#reveal').hidden=true;
 function renderShop(){
@@ -521,15 +534,14 @@ function renderShop(){
  for(const u of UPS)add('Upgrades','up-'+u.k,u.name,u.desc,c=>upIcon(c,u.k),null,false);
  const groups=[...new Set(items.map(x=>x.group))];
  $('#shopNote').hidden=!OWNER;
- const left=PACKED.filter(i=>!S.own.includes('hero'+i)),got=PACKED.length-left.length;
- const pack=`<h3>Hero packs</h3><div class="items"><div class="item"><canvas id="packCv" width="120" height="120"></canvas><strong>Hero pack</strong><small>A surprise new hero is inside. Opened ${got} of ${PACKED.length}.</small>${OWNER?'<button class="btn" data-pack="1">Open for free</button>':!left.length?'<span class="own">You have them all</span>':`<button class="btn" data-pack="1" ${S.bank<PACK?'disabled':''}>${S.bank<PACK?'Need ':'Open for '}${PACK} coins</button>`}</div></div>`;
+ const pack=`<h3>Packs</h3><div class="items">${Object.keys(PACKS).map(packCard).join('')}</div>`;
  $('#shopList').innerHTML=pack+groups.map(g=>`<h3>${g}</h3><div class="items">${items.map((x,i)=>x.group!==g?'':`<div class="item"><canvas width="120" height="120" data-i="${i}"></canvas><strong>${x.name}</strong><small>${x.desc}</small>${
    !has(x.key)?`<button class="btn" data-buy="${i}" ${S.bank<PRICE[x.key]?'disabled':''}>${S.bank<PRICE[x.key]?'Need ':'Buy for '}${PRICE[x.key]} coins</button>`:
    !x.use?'<span class="own">Owned</span>':x.inUse?'<span class="own">In use</span>':`<button class="btn alt" data-use="${i}">Use</button>`}</div>`).join('')}</div>`).join('');
  $('#shopList').querySelectorAll('canvas[data-i]').forEach(cv=>items[+cv.dataset.i].draw(cv.getContext('2d')));
- packDraw($('#packCv').getContext('2d'));
+ $('#shopList').querySelectorAll('canvas[data-art]').forEach(cv=>packDraw(cv.getContext('2d'),PACKS[cv.dataset.art].col));
  $('#shopList').onclick=e=>{const b=e.target.closest('button');if(!b)return;
-  if(b.dataset.pack)return openPack();
+  if(b.dataset.pack)return openPack(b.dataset.pack);
   if(b.dataset.buy){const x=items[+b.dataset.buy],p=PRICE[x.key];if(S.bank<p)return;S.bank-=p;S.own.push(x.key);if(x.use)x.use();[660,880,1320].forEach((f,i)=>beep(f,.12,'square',.05,0,i*.08))}
   if(b.dataset.use){items[+b.dataset.use].use();beep(700,.08)}
   save();wallet();renderShop()};
